@@ -1,0 +1,10 @@
+# Rust 探针构建产物
+didact-out/rust-async-probe/target/
+
+# 本地静态服务器
+didact-out/serve.ts
+didact-out/server.log
+didact-out/server.pid
+
+# 系统文件
+.DS_Store

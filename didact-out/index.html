@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rust 无栈协程：async/await 如何变成状态机</title>
+  <meta name="description" content="Rust 无栈协程：async/await 如何变成状态机" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@700;900&family=Noto+Sans+SC:wght@700;900&family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --dark-bg: #202226;
+      --light-text: #DFDDD9;
+      --light-bg: #FAF9F5;
+      --dark-text: rgb(51, 51, 51);
+      --muted: rgba(175, 173, 169, 0.5);
+      --muted-strong: rgba(175, 173, 169, 0.85);
+      --highlight: #ebfcf6;
+      --code-accent: #aaf6d9;
+      --inline-code: rgb(60, 120, 120);
+      --light-code-accent: #0f8f5e;
+      --col-width: 420px;
+      --inner-margin: 85px;
+      --line-height-code: 24px;
+      --unfocused-opacity: 0.28;
+      --font-heading: 'Montserrat', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+      --font-body: 'Merriweather', 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', Georgia, serif;
+      --font-mono: Consolas, Menlo, Monaco, "JetBrains Mono", "SFMono-Regular", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-body);
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.85;
+      color: var(--dark-text);
+      background-color: var(--light-bg);
+      overflow-x: clip;
+    }
+
+    /* Split-canvas layout: 50% dark left / 50% warm paper right */
+    .didact-page {
+      display: flex;
+      width: 100%;
+      min-height: 100vh;
+    }
+
+    .didact-dark-gutter {
+      background-color: var(--dark-bg);
+      color: var(--light-text);
+      width: 0;
+      flex: 0 0 0;
+      min-height: 100vh;
+    }
+
+    .didact-light-pane {
+      background-color: var(--light-bg);
+      color: var(--dark-text);
+      width: 100%;
+      flex: 1 1 100%;
+    }
+
+    .didact-main {
+      width: var(--col-width);
+      max-width: 84%;
+      margin: 0 auto;
+      padding: 112px 0;
+    }
+
+    @media screen and (min-width: 1000px) {
+      .didact-page {
+        min-width: 1020px;
+      }
+      .didact-dark-gutter {
+        width: 50%;
+        flex: 0 0 50%;
+      }
+      .didact-light-pane {
+        width: 50%;
+        flex: 0 0 50%;
+      }
+      .didact-main {
+        box-sizing: content-box;
+        width: var(--col-width);
+        max-width: none;
+        margin: 0;
+        padding: 256px 0 256px var(--inner-margin);
+      }
+    }
+
+    /* Hero section: author/date floats right-aligned on dark left half */
+    .didact-hero {
+      position: relative;
+    }
+
+    .didact-hero-aside {
+      position: static;
+      width: 100%;
+      text-align: left;
+      color: var(--dark-text);
+      margin-bottom: 24px;
+    }
+
+    .didact-hero-aside p {
+      margin: 0;
+      padding-top: 7px;
+    }
+
+    .didact-hero-author {
+      font-weight: 400;
+    }
+
+    .didact-hero-date {
+      font-size: 13.3px;
+      opacity: 0.85;
+    }
+
+    .didact-title {
+      padding: 0 0 48px 0;
+      margin: 0 0 28px 0;
+      font-size: 36px;
+      font-family: var(--font-heading);
+      line-height: 1.12;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    @media screen and (min-width: 1000px) {
+      .didact-hero-aside {
+        position: absolute;
+        top: 0;
+        right: calc(var(--col-width) + 2 * var(--inner-margin));
+        width: var(--col-width);
+        text-align: right;
+        color: var(--light-text);
+        margin-bottom: 0;
+      }
+      .didact-title {
+        font-size: 40px;
+        padding-bottom: 80px;
+      }
+    }
+
+    /* Editorial prose typography */
+    .didact-prose h2,
+    .didact-step-body h2 {
+      font-family: var(--font-heading);
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1.15;
+      margin: 56px 0 28px 0;
+      letter-spacing: -0.015em;
+    }
+
+    .didact-prose h3,
+    .didact-step-body h3 {
+      font-family: var(--font-heading);
+      font-size: 23px;
+      font-weight: 900;
+      line-height: 1.15;
+      margin: 56px 0 28px 0;
+      letter-spacing: -0.01em;
+    }
+
+    .didact-step-body > h2:first-child,
+    .didact-step-body > h3:first-child {
+      margin-top: 0;
+    }
+
+    .didact-prose h4,
+    .didact-step-body h4 {
+      font-family: var(--font-heading);
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.25;
+      margin: 32px 0 14px 0;
+    }
+
+    .didact-prose p,
+    .didact-step-body p {
+      margin: 0 0 28px 0;
+    }
+
+    .didact-step-body > *:last-child {
+      margin-bottom: 0;
+    }
+
+    .didact-prose a,
+    .didact-step-body a,
+    .didact-footer a {
+      color: inherit;
+      text-decoration: none;
+      border-bottom: 1px solid var(--muted);
+      transition: border-color 0.15s ease;
+    }
+
+    .didact-prose a:hover,
+    .didact-step-body a:hover,
+    .didact-footer a:hover {
+      border-bottom-color: var(--dark-text);
+    }
+
+    .didact-hero-aside a {
+      color: inherit;
+      text-decoration: none;
+      border-bottom: none;
+    }
+
+    .didact-prose ul,
+    .didact-prose ol,
+    .didact-step-body ul,
+    .didact-step-body ol {
+      padding: 0;
+      margin: 0 0 28px 28px;
+      list-style-position: outside;
+    }
+
+    .didact-prose li,
+    .didact-step-body li {
+      margin-bottom: 6px;
+    }
+
+    .didact-prose li p,
+    .didact-step-body li p {
+      margin-bottom: 14px;
+    }
+
+    .didact-prose strong,
+    .didact-step-body strong {
+      font-weight: 700;
+    }
+
+    .didact-prose code,
+    .didact-step-body code,
+    .didact-footer code {
+      font-family: var(--font-mono);
+      font-size: 0.92em;
+      color: var(--inline-code);
+    }
+
+    .didact-prose blockquote,
+    .didact-step-body blockquote {
+      margin: 0 24px 28px 24px;
+      padding-left: 16px;
+      border-left: 2px solid var(--muted);
+      opacity: 0.82;
+    }
+
+    .didact-prose hr,
+    .didact-step-body hr {
+      border: 0;
+      border-top: 1px solid var(--muted);
+      margin: 40px 0;
+    }
+
+    /* Standalone light-paper code block inside prose */
+    .didact-light-pre {
+      margin: 0 0 28px 0;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 85%;
+      line-height: 1.6;
+      tab-size: 2;
+      hyphens: none;
+      overflow-x: auto;
+      border-radius: 10px;
+      color: var(--dark-text);
+      background-color: var(--light-bg);
+      border-left: 2px solid var(--muted);
+      white-space: pre-wrap;
+    }
+
+    .didact-light-pre code {
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .didact-light-pre .tok-accent {
+      color: var(--light-code-accent);
+    }
+
+    .didact-light-pre .tok-comment {
+      font-style: italic;
+      opacity: 0.72;
+    }
+
+    /* Wave container: spans across the 50/50 seam on desktop */
+    .didact-wave {
+      width: 100%;
+      margin-left: 0;
+      margin-bottom: 28px;
+      position: relative;
+      display: block;
+    }
+
+    .didact-sticker-col {
+      width: 100vw;
+      margin-left: calc(50% - 50vw);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 48vh;
+      background-color: var(--dark-bg);
+      padding: 0 20px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+    }
+
+    .didact-sticker {
+      position: static;
+      width: 100%;
+      height: 100%;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .didact-scroller {
+      padding-top: 64px;
+      width: auto;
+      padding-left: 0;
+    }
+
+    .didact-step {
+      position: relative;
+      padding: 20px 0;
+      min-height: 280px;
+      display: flex;
+      align-items: center;
+    }
+
+    .didact-step-body {
+      width: 100%;
+    }
+
+    .didact-step-bar {
+      position: absolute;
+      left: -20px;
+      top: 0%;
+      bottom: 100%;
+      width: 3px;
+      border-radius: 3px;
+      background-color: var(--muted);
+      opacity: 0;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .didact-step-rail {
+      position: absolute;
+      left: -24px;
+      top: 12px;
+      bottom: 12px;
+      width: 12px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .didact-step:hover .didact-step-rail {
+      opacity: 1;
+    }
+
+    .didact-step-rail::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background-color: rgba(175, 173, 169, 0.22);
+      border-radius: 1px;
+    }
+
+    @media screen and (min-width: 1000px) {
+      .didact-wave {
+        width: calc(2 * var(--col-width) + 2 * var(--inner-margin));
+        margin-left: calc(-1 * (var(--col-width) + 2 * var(--inner-margin)));
+        display: flex;
+        align-items: stretch;
+      }
+
+      .didact-sticker-col {
+        box-sizing: content-box;
+        width: var(--col-width);
+        margin-left: 0;
+        position: static;
+        top: auto;
+        z-index: auto;
+        height: auto;
+        padding: 0 var(--inner-margin) 0 0;
+        background-color: transparent;
+        box-shadow: none;
+        flex: 0 0 auto;
+      }
+
+      .didact-sticker {
+        position: sticky;
+        top: 20vh;
+        height: 60vh;
+        max-height: 60vh;
+        width: 100%;
+      }
+
+      .didact-scroller {
+        box-sizing: content-box;
+        padding-top: 0;
+        width: var(--col-width);
+        padding-left: var(--inner-margin);
+        flex: 0 0 auto;
+      }
+
+      .didact-step {
+        min-height: 400px;
+        padding: 28px 0;
+      }
+
+      .didact-step-bar {
+        left: -24px;
+      }
+    }
+
+    /* Dark CodeSurfer stage */
+    .cs-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--dark-bg);
+      color: var(--light-text);
+    }
+
+    .cs-title {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 4;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      color: var(--light-text);
+      opacity: 0;
+      padding: 6px 0 10px 0;
+      background: linear-gradient(to bottom, var(--dark-bg) 65%, transparent);
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .cs-title.has-title {
+      opacity: 0.58;
+    }
+
+    .cs-toolbar {
+      position: absolute;
+      top: 6px;
+      right: 4px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .cs-stage:hover .cs-toolbar,
+    .cs-stage:focus-within .cs-toolbar {
+      opacity: 1;
+    }
+
+    .cs-step-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(223, 221, 217, 0.55);
+      user-select: none;
+    }
+
+    .cs-copy-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--light-text);
+      background: rgba(223, 221, 217, 0.08);
+      border: 1px solid rgba(223, 221, 217, 0.16);
+      border-radius: 4px;
+      padding: 2px 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .cs-copy-btn:hover {
+      background: rgba(223, 221, 217, 0.16);
+      border-color: var(--code-accent);
+      color: var(--code-accent);
+    }
+
+    .cs-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .cs-pre {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-mono);
+      font-size: 15px;
+      line-height: var(--line-height-code);
+      tab-size: 2;
+      white-space: pre;
+      color: var(--light-text);
+      background-color: transparent;
+      will-change: transform;
+      transform-origin: 0 0;
+    }
+
+    .cs-line-wrap {
+      overflow: hidden;
+      will-change: height, opacity, transform;
+    }
+
+    .cs-line {
+      display: block;
+      height: var(--line-height-code);
+      line-height: var(--line-height-code);
+      white-space: pre;
+    }
+
+    /* Authentic Didact duotone syntax highlighting */
+    .cs-pre .tok-accent {
+      color: var(--code-accent);
+    }
+
+    .cs-pre .tok-comment {
+      font-style: italic;
+      opacity: 0.72;
+    }
+
+    .cs-pre .tok-dim {
+      opacity: var(--unfocused-opacity);
+    }
+
+    /* Soft edge fade masks when code extends beyond sticky viewport */
+    .cs-stage::before,
+    .cs-stage::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 24px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .cs-stage::before {
+      top: 0;
+      background: linear-gradient(to bottom, var(--dark-bg), transparent);
+    }
+
+    .cs-stage::after {
+      bottom: 0;
+      background: linear-gradient(to top, var(--dark-bg), transparent);
+    }
+
+    /* DiagramWave sticky visual stage */
+    .dw-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--dark-bg);
+      color: var(--light-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dw-frame {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      will-change: opacity, transform;
+      pointer-events: none;
+    }
+
+    .dw-frame svg,
+    .dw-frame img {
+      max-width: 100%;
+      max-height: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Footer */
+    .didact-footer {
+      padding-top: 28px;
+      text-align: center;
+    }
+
+    .didact-footer-ornament {
+      font-size: 2rem;
+      letter-spacing: 0.3em;
+      margin: 0 0 28px 0;
+      opacity: 0.65;
+      user-select: none;
+    }
+
+    .didact-footer-body {
+      text-align: left;
+      font-size: 0.95em;
+      opacity: 0.9;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="didact-page">
+    <aside class="didact-dark-gutter" aria-hidden="true"></aside>
+    <div class="didact-light-pane">
+      <main class="didact-main">
+        <header class="didact-hero">
+          <aside class="didact-hero-aside"><p><span class="didact-hero-author">Didact Style Demo</span><br /><span class="didact-hero-date">December 2, 2026</span></p></aside>
+          <h1 class="didact-title">Rust 无栈协程：async/await 如何变成状态机</h1>
+        </header>
+
+        <section class="didact-prose">
+<p><code>async fn</code> 是 Rust 中最像&quot;魔法&quot;的特性之一：写起来像普通函数，跑起来却能挂起、让出线程、之后再从断点继续——<strong>且不保存任何调用栈</strong>。</p>
+<p>这一切的代价是：编译器把你的异步函数<strong>编译成一个状态机</strong>。这个页面就来拆开这台机器，看看 <code>.await</code> 挂起点、<code>Poll</code>、<code>Pin</code> 与 Waker 是如何协作的。</p>
+<h2 id="step-zero先写下表象">Step Zero：先写下&quot;表象&quot;</h2>
+<p>一切从一个再普通不过的异步函数开始。它调用两个异步函数并 <code>await</code> 它们——这正是我们要拆解的目标：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-1" data-wave-type="code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="cs-stage">
+        <div class="cs-title"></div>
+        <div class="cs-toolbar">
+          <span class="cs-step-pill">1 / 2</span>
+          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+        </div>
+        <div class="cs-viewport">
+          <pre class="cs-pre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="从调用者的视角看">从调用者的视角看</h3>
+<p>从外面看，<code>page()</code> 返回的<strong>不是 <code>u32</code></strong>，而是一个实现了 <code>Future</code> 的匿名类型（ generator/协程对象）。函数体在调用瞬间一行都不执行；只有当执行器反复 poll 它，函数体才会分步推进。</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="脱糖的第一层">脱糖的第一层</h3>
+<p><code>async fn page() -&gt; u32</code> 大致等价于返回 <code>impl Future&lt;Output = u32&gt;</code> 的普通函数。函数体被包进一个匿名类型里——下一步，我们就打开这个类型。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<h2 id="无栈一个反直觉的事实">无栈：一个反直觉的事实</h2>
+<p>&quot;无栈协程&quot;意味着<strong>协程的&quot;栈帧&quot;不在栈上</strong>。每个 <code>.await</code> 之间的局部变量，必须从栈上搬进一个结构体里，随协程对象一起存活在堆（或调用者的局部变量）中。</p>
+<p>我们先放下代码，画一张图，看看&quot;线程栈&quot;与&quot;协程对象&quot;住在内存的哪里：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-2" data-wave-type="diagram">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="dw-stage">
+        <div class="dw-frame" style="opacity:1"><svg viewBox="0 0 360 260" width="360" height="260" font-family="monospace" font-size="12">
+  <rect x="40" y="30" width="120" height="190" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="4"/>
+  <text x="100" y="20" text-anchor="middle" fill="#DFDDD9">线程栈</text>
+  <line x1="40" y1="70" x2="160" y2="70" stroke="#DFDDD9" opacity="0.35" stroke-dasharray="3 3"/>
+  <line x1="40" y1="110" x2="160" y2="110" stroke="#DFDDD9" opacity="0.35" stroke-dasharray="3 3"/>
+  <text x="100" y="95" text-anchor="middle" fill="#aaf6d9" font-size="11">执行器帧</text>
+  <text x="100" y="135" text-anchor="middle" fill="#DFDDD9" opacity="0.45" font-size="11">（空闲）</text>
+  <rect x="210" y="60" width="110" height="80" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
+  <text x="265" y="50" text-anchor="middle" fill="#DFDDD9">page() 协程对象</text>
+  <text x="265" y="85" text-anchor="middle" fill="#aaf6d9" font-size="11">state: 状态标签</text>
+  <text x="265" y="105" text-anchor="middle" fill="#aaf6d9" font-size="11">user: u32</text>
+  <text x="265" y="125" text-anchor="middle" fill="#aaf6d9" font-size="11">child future</text>
+</svg></div>
+        <div class="dw-frame" style="opacity:0"><svg viewBox="0 0 360 260" width="360" height="260" font-family="monospace" font-size="12">
+  <rect x="40" y="30" width="120" height="190" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="4"/>
+  <text x="100" y="20" text-anchor="middle" fill="#DFDDD9">线程栈</text>
+  <rect x="50" y="75" width="100" height="70" fill="none" stroke="#aaf6d9" stroke-width="2" rx="4"/>
+  <text x="100" y="65" text-anchor="middle" fill="#DFDDD9" opacity="0.45" font-size="11">poll() 被调用的瞬间</text>
+  <text x="100" y="100" text-anchor="middle" fill="#aaf6d9" font-size="11">match state</text>
+  <text x="100" y="120" text-anchor="middle" fill="#aaf6d9" font-size="11">执行状态分支</text>
+  <rect x="210" y="60" width="110" height="80" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6" opacity="0.9"/>
+  <text x="265" y="50" text-anchor="middle" fill="#DFDDD9">page() 协程对象</text>
+  <text x="265" y="85" text-anchor="middle" fill="#DFDDD9" font-size="11">state: WaitOrder</text>
+  <text x="265" y="105" text-anchor="middle" fill="#DFDDD9" font-size="11">user: 7</text>
+  <text x="265" y="125" text-anchor="middle" fill="#DFDDD9" font-size="11">child future</text>
+  <path d="M 150 105 C 180 105 180 100 210 100" fill="none" stroke="#aaf6d9" stroke-width="1.5" stroke-dasharray="4 3"/>
+</svg></div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><p><strong>每个 async 任务 = 一个普通结构体。</strong> 挂起时，线程的调用栈被完全弹空；下一次恢复执行时，从结构体里的状态标签开始继续。绿色高亮的部分就是&quot;协程的栈帧&quot;——它不在栈上，而是内联在对象里。</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><p><strong>恢复执行 = 调用 <code>poll()</code>。</strong> 线程栈上短暂压入一个普通的 <code>poll</code> 帧（几微秒），它读出协程结构体里的状态，跳到对应分支继续跑；返回 <code>Pending</code> 时这个栈帧也随之消失。线程栈上<strong>没有任何为&quot;挂起的协程&quot;保留的帧</strong>——这就是&quot;无栈&quot;。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<p>现在回到代码。<code>Future</code> trait 是整个机制的合同——它只有<strong>一个</strong>方法：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-3" data-wave-type="code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="cs-stage">
+        <div class="cs-title"></div>
+        <div class="cs-toolbar">
+          <span class="cs-step-pill">1 / 3</span>
+          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+        </div>
+        <div class="cs-viewport">
+          <pre class="cs-pre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="三件事缺一不可">三件事，缺一不可</h3>
+<ul><li><strong><code>Output</code></strong>：最终产出什么（比如 <code>u32</code>）。</li><li><strong><code>poll</code></strong>：执行器叫醒协程的唯一方式。&quot;继续跑一段，好了吗？&quot;</li><li><strong><code>Pin</code></strong>：协程可能持有指向自身的引用，因此它一旦创建就<strong>不许再移动</strong>（后面细说）。</li></ul></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="二选一的回答">二选一的回答</h3>
+<p><code>poll</code> 的回答只有两种：<code>Ready(v)</code>——&quot;我做完了，结果在这&quot;；或 <code>Pending</code>——&quot;还没好，<strong>别再瞎猜着轮询我</strong>&quot;。</p>
+<p>关键约定：返回 <code>Pending</code> <strong>之前</strong>，必须安排好 <code>cx</code> 里的 Waker，让事件就绪时有人来叫醒我。</p></div></div>
+    <div class="didact-step" data-step-index="2"><div class="didact-step-rail" title="Jump to step 3"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="站在另一半看">站在另一半看</h3>
+<p>上面是<strong>驱动侧</strong>：执行器拿到协程，循环 poll 直到 <code>Ready</code>。我们没有用到 Waker 的唤醒功能（<code>noop_waker</code>），所以 <code>continue</code> 会忙等——真实执行器会在这里挂起线程等事件。</p>
+<p>而<strong>被驱动侧</strong>——协程如何优雅地回答 <code>Pending</code>——才是下面状态机要解决的问题。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<h2 id="状态机编译器写的-enum">状态机：编译器写的 enum</h2>
+<p>我们把 <code>page()</code> 的每个 <code>.await</code> 想成一个<strong>状态</strong>。挂起点之间的代码就是状态之间的迁移。于是 <code>async fn</code> 的骨架，是一个编译器生成的 enum + <code>match</code>：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-4" data-wave-type="code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="cs-stage">
+        <div class="cs-title"></div>
+        <div class="cs-toolbar">
+          <span class="cs-step-pill">1 / 6</span>
+          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+        </div>
+        <div class="cs-viewport">
+          <pre class="cs-pre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="一个状态-一个-await">一个状态 = 一个 <code>.await</code></h3>
+<p>注意每个变体携带的字段：<code>Start</code> 空；<code>WaitUser</code> 带子协程；<code>WaitOrder</code> 带着 <code>user</code>（跨挂起点存活的局部变量！）和下一个子协程。</p>
+<p><strong>局部变量离开作用域后就被&quot;退位&quot;</strong>：不同状态只保存自己还需要的变量。这是 enum 的天然优势——同一时间只有一个变体活跃，空间复用。</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="状态循环">状态循环</h3>
+<p><code>poll</code> 是状态机的<strong>转移函数</strong>。每次被叫醒，它从当前状态进入，处理一个状态，可能落到下一个状态，也可能原地返回 <code>Pending</code> 等下一次。</p>
+<p><code>loop</code> 的意义：一次 poll 里可以<strong>连续穿越多个状态</strong>——如果第一个 await 立即就绪，就不必返回再进来一次。</p></div></div>
+    <div class="didact-step" data-step-index="2"><div class="didact-step-rail" title="Jump to step 3"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="start-waituser"><code>Start</code> → <code>WaitUser</code></h3>
+<p>进入 <code>Start</code> 分支：真实代码里 <code>fetch_user().await</code> 的右半边被拆开——<strong>先构造子协程存进状态，再在下一状态里 poll 它</strong>。</p></div></div>
+    <div class="didact-step" data-step-index="3"><div class="didact-step-rail" title="Jump to step 4"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="挂起点-1-的真身">挂起点 1 的真身</h3>
+<p>这就是<strong>第一个 <code>.await</code> 挂起点</strong>：poll 子协程，得到 <code>Pending</code> 就把 <code>user</code> 留在状态里、立刻返回 <code>Pending</code>。</p>
+<p>函数&quot;卡&quot;在这一行——但它没有任何栈帧挂在线程上，<strong>位置信息全部编码在 enum 的变体标签里</strong>。</p></div></div>
+    <div class="didact-step" data-step-index="4"><div class="didact-step-rail" title="Jump to step 5"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="挂起点-2">挂起点 2</h3>
+<p>第二个 <code>.await</code> 的写法完全对称。若就绪，<code>user</code> 和 <code>order</code> 终于汇合，算出 <code>user + order</code>，返回 <code>Poll::Ready(v)</code>——整个协程完成，状态机可以销毁。</p></div></div>
+    <div class="didact-step" data-step-index="5"><div class="didact-step-rail" title="Jump to step 6"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="驱动它">驱动它</h3>
+<p>把手写状态机接回驱动循环：与最前面 <code>block_on</code> 完全同构。编译器生成的真实代码大约就是这两个片段之和。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<h2 id="不信亲手跑一遍">不信？亲手跑一遍</h2>
+<p>这不是比喻。下面是<strong>手工实现的状态机 + 手工驱动</strong>的完整程序，我把每一步的状态都打印了出来：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-5" data-wave-type="code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="cs-stage">
+        <div class="cs-title"></div>
+        <div class="cs-toolbar">
+          <span class="cs-step-pill">1 / 4</span>
+          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+        </div>
+        <div class="cs-viewport">
+          <pre class="cs-pre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="一个两阶段协程">一个两阶段协程</h3>
+<p>字段 <code>phase</code> 就是状态机的状态标签。真实编译器生成的 enum 变体名是 <code>S0</code>、<code>S1</code>…，这里用可读的名字代替。</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="等价写法被模拟的-async-fn">等价写法（被模拟的 async fn）</h3>
+<p>为了演示&quot;第一次 Pending、第二次 Ready&quot;的挂起行为，我们模拟一个这样的 <code>async fn run()</code>。它的手写状态机版本就是上面与下面的代码：</p></div></div>
+    <div class="didact-step" data-step-index="2"><div class="didact-step-rail" title="Jump to step 3"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="pending-之后改状态再返回"><code>Pending</code> 之后改状态再返回</h3>
+<p>注意 <code>Fetching</code> 分支：<strong>先把状态推进到 <code>Parsing</code>，再返回 <code>Pending</code></strong>。这样下一次 poll 才能从新状态继续，而不是无限重复自己。</p></div></div>
+    <div class="didact-step" data-step-index="3"><div class="didact-step-rail" title="Jump to step 4"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="实测输出">实测输出</h3>
+<p>用 <code>cargo run</code> 跑上面的完整程序，第一次 poll 返回 <code>Pending</code>、状态推进；第二次返回 <code>Ready(1)</code>。行为与 <code>async fn</code> 的描述完全一致——因为编译器生成的代码与此同构。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<h2 id="await-的完整脱糖"><code>.await</code> 的完整脱糖</h2>
+<p>现在把整个链条串起来。<code>.await</code> 展开为一个 <code>loop</code> + <code>poll</code> 循环，这是<strong>理解挂起机制的最后一块拼图</strong>：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-6" data-wave-type="code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="cs-stage">
+        <div class="cs-title"></div>
+        <div class="cs-toolbar">
+          <span class="cs-step-pill">1 / 4</span>
+          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+        </div>
+        <div class="cs-viewport">
+          <pre class="cs-pre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="一行-await">一行 await</h3>
+<p>我们只写了一行。编译器把它展开成右边的样子（示意）：</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="await-的本质"><code>.await</code> 的本质</h3>
+<ol><li>poll 一次子协程；</li><li><code>Ready</code> → <code>break</code> 拿到值，继续后面的代码；</li><li><code>Pending</code> → <strong>整个外层函数直接 return Pending</strong>——这就是&quot;挂起&quot;：协程让出控制权，调用栈瞬间清空。</li></ol>
+<p>&quot;挂起&quot;并不神秘：它就是一次普通的函数返回。</p></div></div>
+    <div class="didact-step" data-step-index="2"><div class="didact-step-rail" title="Jump to step 3"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="挂起-返回">挂起 = 返回</h3>
+<p>聚焦 <code>some_async_fn</code>——在这行代码处，协程可能整体返回 <code>Pending</code>，之后某个时刻又被重新 poll，<strong>从这里</strong>继续执行。</p></div></div>
+    <div class="didact-step" data-step-index="3"><div class="didact-step-rail" title="Jump to step 4"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="空间就是状态">空间就是状态</h3>
+<p>协程对象的大小 = 状态标签 + 跨挂起点存活的局部变量 + 最大子协程。而<strong>嵌套的 async 调用是内联的</strong>：<code>handler()</code> 内嵌 <code>page()</code>，大小没有翻倍——子协程直接长在父协程的身体里，不经过堆分配。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<h2 id="waker谁负责叫醒你">Waker：谁负责叫醒你？</h2>
+<p><code>Pending</code> 只是&quot;睡下&quot;，还需要&quot;闹钟&quot;。<code>Context</code> 里装着一个 <code>Waker</code>——协程在返回 <code>Pending</code> 前把它<strong>克隆</strong>下来，交给真正在等的事件源（定时器、socket…）：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-7" data-wave-type="diagram">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="dw-stage">
+        <div class="dw-frame" style="opacity:1"><svg viewBox="0 0 360 240" width="360" height="240" font-family="monospace" font-size="12">
+  <rect x="60" y="20" width="240" height="70" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6"/>
+  <text x="180" y="40" text-anchor="middle" fill="#DFDDD9">poll(fut) → Pending</text>
+  <text x="180" y="62" text-anchor="middle" fill="#aaf6d9">waker.clone() 交给定时器</text>
+  <rect x="110" y="140" width="140" height="60" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6" opacity="0.5"/>
+  <text x="180" y="175" text-anchor="middle" fill="#DFDDD9" opacity="0.5">执行器：挂起线程</text>
+</svg></div>
+        <div class="dw-frame" style="opacity:0"><svg viewBox="0 0 360 240" width="360" height="240" font-family="monospace" font-size="12">
+  <rect x="60" y="20" width="240" height="70" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
+  <text x="180" y="40" text-anchor="middle" fill="#DFDDD9">定时器到期</text>
+  <text x="180" y="62" text-anchor="middle" fill="#aaf6d9">waker.wake() ✨</text>
+  <rect x="110" y="140" width="140" height="60" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
+  <text x="180" y="165" text-anchor="middle" fill="#aaf6d9">执行器被唤醒</text>
+  <text x="180" y="185" text-anchor="middle" fill="#DFDDD9">重新 poll 同一个协程</text>
+  <path d="M 180 95 L 180 135" fill="none" stroke="#aaf6d9" stroke-width="2" marker-end="url(#arw)"/>
+  <defs>
+    <marker id="arw" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#aaf6d9"/>
+    </marker>
+  </defs>
+</svg></div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><p><strong>返回 <code>Pending</code> 之前</strong>，协程把 <code>cx.waker().clone()</code> 递给事件源，然后才返回。从此执行器可以安心睡觉——没人叫它，它绝不空转。这就是 Rust 异步&quot;零成本&quot;的关键：轮询不会发生，除非真的有事。</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><p>事件就绪时，事件源调用 <code>wake()</code>：执行器醒来，把<strong>同一个协程</strong>（还在原处、状态还在）重新加入就绪队列，再次 <code>poll</code>——状态机从上次断点继续。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<h2 id="pin为什么协程不许搬家">Pin：为什么协程不许搬家？</h2>
+<p>状态机的字段里可能藏着<strong>自引用</strong>：<code>&amp;mut</code> 局部变量被存进协程后，它指向的就是协程自己内部的另一块字段。如果这个结构体被 move 走，指针不会跟着更新——悬垂。<code>Pin&lt;&amp;mut T&gt;</code> 向编译器承诺：<strong>这个协程的内存位置从此固定</strong>。</p>
+<p><code>Waker</code> 负责&quot;什么时候醒&quot;，<code>Pin</code> 负责&quot;醒过来时家里的东西还在原位&quot;。二者合起来，无栈协程才真正安全。</p>
+<h2 id="收尾完整的心智模型">收尾：完整的心智模型</h2>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-8" data-wave-type="code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="cs-stage">
+        <div class="cs-title"></div>
+        <div class="cs-toolbar">
+          <span class="cs-step-pill">1 / 2</span>
+          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+        </div>
+        <div class="cs-viewport">
+          <pre class="cs-pre"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="回到起点">回到起点</h3>
+<p>现在再读这三行，你的大脑里应该展开成：</p>
+<ul><li>一个匿名 enum：<code>Start / WaitUser / WaitOrder / Done</code>；</li><li>每个 <code>.await</code> = 一个状态 + 一段 <code>poll</code> 转移逻辑；</li><li><code>Pending</code> = 普通的函数返回，栈被清空，位置记在 enum 标签里；</li><li>Waker 是闹钟，Pin 保证家不被搬走；</li><li>嵌套 async 是<strong>内联</strong>的，不产生堆分配。</li></ul></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="带着它去看源码">带着它去看源码</h3>
+<p>有了这个模型，<code>tokio::spawn</code>、<code>join!</code>、<code>select!</code> 都不再神秘：它们只是更花哨的<strong>驱动循环 + 状态组合子</strong>。Rust 的 async 是零运行时的魔法——因为所有魔法都发生在编译期。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
+<p>感谢阅读。本页由 Didact 风格引擎构建——滚动时左侧代码的<strong>滑动、折叠与展开</strong>，正是你要记住的那个词：<strong>无栈状态机</strong>。</p>
+</section>
+
+        <footer class="didact-footer">
+  <p class="didact-footer-ornament">***</p>
+</footer>
+      </main>
+    </div>
+  </div>
+
+  <script id="didact-data" type="application/json">{"waves": {"wave-1": {"steps": [{"rawLines": ["async fn page() -> u32 {", "    let user = fetch_user().await;   // 挂起点 1", "    let order = fetch_order().await; // 挂起点 2", "    user + order", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>   <span class=\"tok-comment\">// 挂起点 1<\/span>", "    <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span> <span class=\"tok-comment\">// 挂起点 2<\/span>", "    user <span class=\"tok-accent\">+<\/span> order", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": ""}, {"rawLines": ["fn page() -> impl Future<Output = u32> {", "    async move {", "        let user = fetch_user().await;", "        let order = fetch_order().await;", "        user + order", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> <span class=\"tok-accent\">impl<\/span> Future<span class=\"tok-accent\">&lt;<\/span>Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">move<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "        <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "        user <span class=\"tok-accent\">+<\/span> order", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true, true, true], "title": ""}]}, "wave-3": {"steps": [{"rawLines": ["pub trait Future {", "    type Output;", "    fn poll(", "        self: Pin<&mut Self>,", "        cx: &mut Context<'_>,", "    ) -> Poll<Self::Output>;", "}"], "htmlLines": ["<span class=\"tok-accent\">pub<\/span> <span class=\"tok-accent\">trait<\/span> Future <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span>", "        <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span>", "        cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">&lt;<\/span>&#x27;_<span class=\"tok-accent\">&gt;,<\/span>", "    <span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span><span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">::<\/span>Output<span class=\"tok-accent\">&gt;;<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, true, false, false], "title": ""}, {"rawLines": ["pub enum Poll<T> {", "    Ready(T),", "    Pending,", "}"], "htmlLines": ["<span class=\"tok-accent\">pub<\/span> <span class=\"tok-accent\">enum<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>T<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "    Ready<span class=\"tok-accent\">(<\/span>T<span class=\"tok-accent\">),<\/span>", "    Pending<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true], "title": ""}, {"rawLines": ["// 执行器的主循环（极简版）", "fn block_on<F: Future>(mut fut: F) -> F::Output {", "    let mut fut = unsafe { Pin::new_unchecked(&mut fut) };", "    let waker = noop_waker();", "    let mut cx = Context::from_waker(&waker);", "    loop {", "        match fut.as_mut().poll(&mut cx) {", "            Poll::Ready(v) => return v,", "            Poll::Pending => continue,", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-comment\">// 执行器的主循环（极简版）<\/span>", "<span class=\"tok-accent\">fn<\/span> block_on<span class=\"tok-accent\">&lt;<\/span>F<span class=\"tok-accent\">:<\/span> Future<span class=\"tok-accent\">&gt;(<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">:<\/span> F<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> F<span class=\"tok-accent\">::<\/span>Output <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> fut <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">unsafe<\/span> <span class=\"tok-accent\">{<\/span> Pin<span class=\"tok-accent\">::<\/span>new_unchecked<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">};<\/span>", "    <span class=\"tok-accent\">let<\/span> waker <span class=\"tok-accent\">=<\/span> noop_waker<span class=\"tok-accent\">();<\/span>", "    <span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> cx <span class=\"tok-accent\">=<\/span> Context<span class=\"tok-accent\">::<\/span>from_waker<span class=\"tok-accent\">(&amp;<\/span>waker<span class=\"tok-accent\">);<\/span>", "    <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">match<\/span> fut<span class=\"tok-accent\">.<\/span>as_mut<span class=\"tok-accent\">().<\/span>poll<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "            Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> v<span class=\"tok-accent\">,<\/span>", "            Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">continue<\/span><span class=\"tok-accent\">,<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, false, true, true, false, false, true, false, false, false, false], "title": ""}]}, "wave-4": {"steps": [{"rawLines": ["enum PageFuture {", "    Start,", "    WaitUser { user_fut: FetchUser },", "    WaitOrder { user: u32, order_fut: FetchOrder },", "    Done,", "}"], "htmlLines": ["<span class=\"tok-accent\">enum<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    Start<span class=\"tok-accent\">,<\/span>", "    WaitUser <span class=\"tok-accent\">{<\/span> user_fut<span class=\"tok-accent\">:<\/span> FetchUser <span class=\"tok-accent\">},<\/span>", "    WaitOrder <span class=\"tok-accent\">{<\/span> user<span class=\"tok-accent\">:<\/span> u32<span class=\"tok-accent\">,<\/span> order_fut<span class=\"tok-accent\">:<\/span> FetchOrder <span class=\"tok-accent\">},<\/span>", "    Done<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, false, true, true, false, false], "title": "page().didact.rs"}, {"rawLines": ["impl Future for PageFuture {", "    type Output = u32;", "    fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<u32> {", "        // 简化：忽略 Pin 的投影细节", "        let this = unsafe { self.get_unchecked_mut() };", "        loop {", "            match *this {", "                Start => { /* 调 fetch_user，存入 WaitUser */ }", "                WaitUser { .. } => { /* poll 子协程 */ }", "                WaitOrder { .. } => { /* poll 子协程 */ }", "                Done => unreachable!(),", "            }", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">impl<\/span> Future <span class=\"tok-accent\">for<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-comment\">// 简化：忽略 Pin 的投影细节<\/span>", "        <span class=\"tok-accent\">let<\/span> this <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">unsafe<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>get_unchecked_mut<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">};<\/span>", "        <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "            <span class=\"tok-accent\">match<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">{<\/span>", "                Start <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* 调 fetch_user，存入 WaitUser */<\/span> <span class=\"tok-accent\">}<\/span>", "                WaitUser <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* poll 子协程 */<\/span> <span class=\"tok-accent\">}<\/span>", "                WaitOrder <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* poll 子协程 */<\/span> <span class=\"tok-accent\">}<\/span>", "                Done <span class=\"tok-accent\">=&gt;<\/span> unreachable<span class=\"tok-accent\">!(),<\/span>", "            <span class=\"tok-accent\">}<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, false, true, true, false, false, true, true, false, false, false, false, false, false], "title": ""}, {"rawLines": ["match this {", "    Start => {", "        let user_fut = fetch_user();", "        *this = WaitUser { user_fut };", "    }", "    WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {", "        Poll::Ready(user) => *this = WaitOrder { .. },", "        Poll::Pending => return Poll::Pending,", "    },", "    _ => {}", "}"], "htmlLines": ["<span class=\"tok-accent\">match<\/span> this <span class=\"tok-accent\">{<\/span>", "    Start <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">let<\/span> user_fut <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">();<\/span>", "        <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">};<\/span>", "    <span class=\"tok-accent\">}<\/span>", "    WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>user_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>user<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> WaitOrder <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">},<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">},<\/span>", "    _ <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, false, true, false, true, false, true, false, false, false], "title": ""}, {"rawLines": ["WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {", "    Poll::Pending => return Poll::Pending, // ← 挂起！", "    Poll::Ready(user) => { /* 进入 WaitOrder */ }", "},"], "htmlLines": ["WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>user_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span> <span class=\"tok-comment\">// ← 挂起！<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>user<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* 进入 WaitOrder */<\/span> <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">},<\/span>"], "focused": [true, true, true, false], "title": ""}, {"rawLines": ["WaitOrder { user, order_fut } => match", "    Pin::new(order_fut).poll(cx) {", "    Poll::Ready(order) => { *this = Done; }", "    Poll::Pending => return Poll::Pending,", "},"], "htmlLines": ["WaitOrder <span class=\"tok-accent\">{<\/span> user<span class=\"tok-accent\">,<\/span> order_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span>", "    Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>order_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>order<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> Done<span class=\"tok-accent\">;<\/span> <span class=\"tok-accent\">}<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">},<\/span>"], "focused": [true, true, true, false, false], "title": ""}, {"rawLines": ["// 手写版本，行为等价于 async fn page()", "let mut state = PageFuture::Start;", "loop {", "    match poll(&mut state) {", "        Poll::Ready(v) => return v,", "        Poll::Pending => continue,", "    }", "}"], "htmlLines": ["<span class=\"tok-comment\">// 手写版本，行为等价于 async fn page()<\/span>", "<span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> state <span class=\"tok-accent\">=<\/span> PageFuture<span class=\"tok-accent\">::<\/span>Start<span class=\"tok-accent\">;<\/span>", "<span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">match<\/span> poll<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> state<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> v<span class=\"tok-accent\">,<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">continue<\/span><span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, false, true, true, false, true, false], "title": ""}]}, "wave-5": {"steps": [{"rawLines": ["#[derive(Debug)]", "enum Phase { Fetching, Parsing, Done }", "", "struct PageFuture {", "    phase: Phase,", "}"], "htmlLines": ["<span class=\"tok-accent\">#[<\/span>derive<span class=\"tok-accent\">(<\/span>Debug<span class=\"tok-accent\">)]<\/span>", "<span class=\"tok-accent\">enum<\/span> Phase <span class=\"tok-accent\">{<\/span> Fetching<span class=\"tok-accent\">,<\/span> Parsing<span class=\"tok-accent\">,<\/span> Done <span class=\"tok-accent\">}<\/span>", " ", "<span class=\"tok-accent\">struct<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    phase<span class=\"tok-accent\">:<\/span> Phase<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, false, false], "title": ""}, {"rawLines": ["async fn run() -> u32 {", "    phase_advance().await; // 模拟一次 Pending", "    let v = 1;", "    v", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> run<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    phase_advance<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span> <span class=\"tok-comment\">// 模拟一次 Pending<\/span>", "    <span class=\"tok-accent\">let<\/span> v <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">1<\/span><span class=\"tok-accent\">;<\/span>", "    v", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, true], "title": ""}, {"rawLines": ["impl Future for PageFuture {", "    type Output = u32;", "    fn poll(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<u32> {", "        match self.phase {", "            Phase::Fetching => {", "                self.phase = Phase::Parsing;", "                Poll::Pending          // ← 挂起点", "            }", "            Phase::Parsing => Poll::Ready(1),", "            Phase::Done => unreachable!(),", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">impl<\/span> Future <span class=\"tok-accent\">for<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> _cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">match<\/span> <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>phase <span class=\"tok-accent\">{<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Fetching <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "                <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>phase <span class=\"tok-accent\">=<\/span> Phase<span class=\"tok-accent\">::<\/span>Parsing<span class=\"tok-accent\">;<\/span>", "                Poll<span class=\"tok-accent\">::<\/span>Pending          <span class=\"tok-comment\">// ← 挂起点<\/span>", "            <span class=\"tok-accent\">}<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Parsing <span class=\"tok-accent\">=&gt;<\/span> Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">1<\/span><span class=\"tok-accent\">),<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Done <span class=\"tok-accent\">=&gt;<\/span> unreachable<span class=\"tok-accent\">!(),<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, true, true, false, true, true, false, true, true, true, true, false], "title": ""}, {"rawLines": ["// 真实运行的输出：", "// poll 1 -> Pending, phase after = Parsing", "// poll 2 -> Ready(1),  phase after = Parsing"], "htmlLines": ["<span class=\"tok-comment\">// 真实运行的输出：<\/span>", "<span class=\"tok-comment\">// poll 1 -&gt; Pending, phase after = Parsing<\/span>", "<span class=\"tok-comment\">// poll 2 -&gt; Ready(1),  phase after = Parsing<\/span>"], "focused": [true, true, true], "title": ""}]}, "wave-6": {"steps": [{"rawLines": ["let user = fetch_user().await;"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>"], "focused": [true], "title": ""}, {"rawLines": ["let user = loop {", "    match Pin::new(&mut fut).poll(cx) {", "        Poll::Ready(v) => break v,", "        Poll::Pending => return Poll::Pending,", "    }", "};"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">break<\/span> v<span class=\"tok-accent\">,<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">};<\/span>"], "focused": [true, true, true, true, true, true], "title": ""}, {"rawLines": ["let x = some_async_fn().await;"], "htmlLines": ["<span class=\"tok-accent tok-dim\">let<\/span><span class=\"tok-dim\"> <\/span><span class=\"tok-dim\">x<\/span><span class=\"tok-dim\"> <\/span><span class=\"tok-accent tok-dim\">=<\/span><span class=\"tok-dim\"> <\/span>some_async_fn<span class=\"tok-accent tok-dim\">().<\/span><span class=\"tok-accent tok-dim\">await<\/span><span class=\"tok-accent tok-dim\">;<\/span>"], "focused": [true], "title": ""}, {"rawLines": ["// 手写协程大小（真实测量）：", "// ready()  -> 1 字节   （无挂起点、无局部变量）", "// page()   -> 24 字节  （2 个挂起点 + 跨越变量）", "// handler()-> 24 字节  （内嵌 page()，仍只 24 字节！）"], "htmlLines": ["<span class=\"tok-comment\">// 手写协程大小（真实测量）：<\/span>", "<span class=\"tok-comment\">// ready()  -&gt; 1 字节   （无挂起点、无局部变量）<\/span>", "<span class=\"tok-comment\">// page()   -&gt; 24 字节  （2 个挂起点 + 跨越变量）<\/span>", "<span class=\"tok-comment\">// handler()-&gt; 24 字节  （内嵌 page()，仍只 24 字节！）<\/span>"], "focused": [true, true, true, true], "title": ""}]}, "wave-8": {"steps": [{"rawLines": ["async fn page() -> u32 {", "    let user = fetch_user().await;", "    let order = fetch_order().await;", "    user + order", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "    user <span class=\"tok-accent\">+<\/span> order", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": ""}, {"rawLines": ["// 一句话总结：", "// async fn  =  编译器生成的 enum 状态机", "// .await    =  poll 一次；Pending 则整条链路", "//              一路 return 回执行器", "// 挂起      =  零栈帧的普通函数返回", "// 恢复      =  执行器再次 poll，match 跳回断点"], "htmlLines": ["<span class=\"tok-comment\">// 一句话总结：<\/span>", "<span class=\"tok-comment\">// async fn  =  编译器生成的 enum 状态机<\/span>", "<span class=\"tok-comment\">// .await    =  poll 一次；Pending 则整条链路<\/span>", "<span class=\"tok-comment\">//              一路 return 回执行器<\/span>", "<span class=\"tok-comment\">// 挂起      =  零栈帧的普通函数返回<\/span>", "<span class=\"tok-comment\">// 恢复      =  执行器再次 poll，match 跳回断点<\/span>"], "focused": [true, true, true, true, true, true], "title": ""}]}}}</script>
+  <script>
+    (function () {
+      "use strict";
+
+      const dataEl = document.getElementById("didact-data");
+      if (!dataEl) return;
+      const DIDACT = JSON.parse(dataEl.textContent || "{}");
+      const WAVES_DATA = DIDACT.waves || {};
+      const LINE_H = 24;
+      const UNFOCUSED_OPACITY = 0.28;
+      const SLIDE_X = 220;
+      const BREAKPOINT = 1000;
+
+      const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function ease(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      }
+
+      function phaseProgress(t, start, end) {
+        if (t <= start) return 0;
+        if (t >= end) return 1;
+        return ease((t - start) / (end - start));
+      }
+
+      // Compute LCS line alignment between stepA.rawLines and stepB.rawLines
+      function computeLCS(a, b) {
+        const m = a.length;
+        const n = b.length;
+        const dp = new Array(m + 1);
+        for (let i = 0; i <= m; i++) {
+          dp[i] = new Int32Array(n + 1);
+        }
+        for (let i = m - 1; i >= 0; i--) {
+          for (let j = n - 1; j >= 0; j--) {
+            if (a[i] === b[j]) {
+              dp[i][j] = dp[i + 1][j + 1] + 1;
+            } else {
+              dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+            }
+          }
+        }
+
+        const ops = [];
+        let i = 0;
+        let j = 0;
+        while (i < m && j < n) {
+          if (a[i] === b[j]) {
+            ops.push({ type: "stay", idxA: i, idxB: j });
+            i++;
+            j++;
+          } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+            ops.push({ type: "exit", idxA: i, idxB: -1 });
+            i++;
+          } else {
+            ops.push({ type: "enter", idxA: -1, idxB: j });
+            j++;
+          }
+        }
+        while (i < m) {
+          ops.push({ type: "exit", idxA: i, idxB: -1 });
+          i++;
+        }
+        while (j < n) {
+          ops.push({ type: "enter", idxA: -1, idxB: j });
+          j++;
+        }
+        return ops;
+      }
+
+      function getStepFocusBounds(step) {
+        const total = step.rawLines.length;
+        if (total === 0) return { min: 0, max: 0, count: 1 };
+        let min = total;
+        let max = -1;
+        for (let i = 0; i < total; i++) {
+          if (step.focused[i]) {
+            if (i < min) min = i;
+            if (i > max) max = i;
+          }
+        }
+        if (max === -1) return { min: 0, max: total - 1, count: total };
+        return { min: min, max: max, count: max - min + 1 };
+      }
+
+      // Measure monospace character width accurately once
+      const measureCanvas = document.createElement("canvas");
+      const measureCtx = measureCanvas.getContext("2d");
+
+      function measureStepWidth(step, stageEl) {
+        if (!measureCtx) return 320;
+        const computed = window.getComputedStyle(stageEl);
+        const fontFamily = computed.getPropertyValue("--font-mono") || "monospace";
+        measureCtx.font = "15px " + fontFamily.trim();
+        let maxW = 0;
+        for (let i = 0; i < step.rawLines.length; i++) {
+          const expanded = step.rawLines[i].replace(/\t/g, "  ");
+          const w = measureCtx.measureText(expanded).width;
+          if (w > maxW) maxW = w;
+        }
+        return maxW;
+      }
+
+      function computeFraming(step, stageW, stageH, hasTitle) {
+        const topPad = hasTitle ? 34 : 18;
+        const bottomPad = 18;
+        const availH = Math.max(80, stageH - topPad - bottomPad);
+        const availW = Math.max(120, stageW - 8);
+
+        const rawW = step._measuredW || 240;
+        let scale = Math.min(1, availW / (rawW + 12));
+        scale = Math.max(0.58, scale);
+
+        const totalLines = Math.max(1, step.rawLines.length);
+        const totalH = totalLines * LINE_H * scale;
+        const bounds = getStepFocusBounds(step);
+        const focusH = bounds.count * LINE_H * scale;
+        const focusMidY = ((bounds.min + bounds.max + 1) / 2) * LINE_H * scale;
+
+        let panY;
+        if (totalH <= availH) {
+          // Entire snippet fits cleanly — center it vertically
+          panY = topPad + (availH - totalH) / 2;
+        } else if (focusH > availH) {
+          // Focused block is taller than viewport — align top of focused range cleanly
+          panY = topPad - bounds.min * LINE_H * scale + 6;
+        } else {
+          // Center focused block in viewport, gently clamped within code bounds
+          const desired = topPad + availH / 2 - focusMidY;
+          const minPan = topPad + availH - totalH;
+          const maxPan = topPad;
+          panY = clamp(desired, minPan, maxPan);
+        }
+
+        return { scale: scale, panY: panY };
+      }
+
+      function initCodeWave(waveEl, waveData) {
+        const steps = waveData.steps || [];
+        if (steps.length === 0) return null;
+
+        const stageEl = waveEl.querySelector(".cs-stage");
+        const preEl = waveEl.querySelector(".cs-pre");
+        const titleEl = waveEl.querySelector(".cs-title");
+        const pillEl = waveEl.querySelector(".cs-step-pill");
+        const copyBtn = waveEl.querySelector(".cs-copy-btn");
+        const stepEls = Array.from(waveEl.querySelectorAll(".didact-step"));
+        const barEls = stepEls.map(function (el) {
+          return el.querySelector(".didact-step-bar");
+        });
+
+        // Precompute LCS transitions between consecutive pairs
+        const transitions = [];
+        for (let k = 0; k < steps.length - 1; k++) {
+          const ops = computeLCS(steps[k].rawLines, steps[k + 1].rawLines);
+          let exitCount = 0;
+          let enterCount = 0;
+          for (let i = 0; i < ops.length; i++) {
+            if (ops[i].type === "exit") ops[i].order = exitCount++;
+            else if (ops[i].type === "enter") ops[i].order = enterCount++;
+            else ops[i].order = 0;
+          }
+          transitions.push({ ops: ops, exitCount: exitCount, enterCount: enterCount });
+        }
+
+        let activePair = -1;
+        let domNodes = [];
+        let lastTitle = "";
+        let lastStepIdx = -1;
+        let stageW = 420;
+        let stageH = 400;
+
+        function measureAll() {
+          const rect = stageEl.getBoundingClientRect();
+          stageW = rect.width || 420;
+          stageH = rect.height || 400;
+          for (let i = 0; i < steps.length; i++) {
+            steps[i]._measuredW = measureStepWidth(steps[i], stageEl);
+          }
+        }
+
+        measureAll();
+
+        // Copy current active step code
+        if (copyBtn) {
+          copyBtn.addEventListener("click", function () {
+            const idx = clamp(Math.round(state.current), 0, steps.length - 1);
+            const text = steps[idx].rawLines.join("\n");
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(function () {
+                const orig = copyBtn.textContent;
+                copyBtn.textContent = "Copied";
+                setTimeout(function () {
+                  copyBtn.textContent = orig;
+                }, 1400);
+              });
+            }
+          });
+        }
+
+        // Clickable step indicator rails
+        stepEls.forEach(function (stepEl, idx) {
+          const rail = stepEl.querySelector(".didact-step-rail");
+          const bar = barEls[idx];
+          const scrollToStep = function () {
+            const isDesktop = window.innerWidth >= BREAKPOINT;
+            const focusRatio = isDesktop ? 0.5 : 0.72;
+            const rect = stepEl.getBoundingClientRect();
+            const stepCenterDoc = rect.top + window.scrollY + rect.height / 2;
+            const targetScroll = stepCenterDoc - window.innerHeight * focusRatio;
+            window.scrollTo({ top: Math.max(0, targetScroll), behavior: "smooth" });
+          };
+          if (rail) rail.addEventListener("click", scrollToStep);
+          if (bar) bar.addEventListener("click", scrollToStep);
+        });
+
+        function buildPairDOM(pairIdx) {
+          activePair = pairIdx;
+          preEl.innerHTML = "";
+          domNodes = [];
+
+          if (steps.length === 1 || pairIdx >= steps.length - 1) {
+            const step = steps[steps.length - 1];
+            for (let i = 0; i < step.htmlLines.length; i++) {
+              const wrap = document.createElement("div");
+              wrap.className = "cs-line-wrap";
+              wrap.style.height = LINE_H + "px";
+              wrap.style.opacity = step.focused[i] ? "1" : String(UNFOCUSED_OPACITY);
+              const line = document.createElement("div");
+              line.className = "cs-line";
+              line.innerHTML = step.htmlLines[i] || " ";
+              wrap.appendChild(line);
+              preEl.appendChild(wrap);
+              domNodes.push({ type: "single", wrap: wrap, line: line });
+            }
+            return;
+          }
+
+          const stepA = steps[pairIdx];
+          const stepB = steps[pairIdx + 1];
+          const tr = transitions[pairIdx];
+
+          for (let i = 0; i < tr.ops.length; i++) {
+            const op = tr.ops[i];
+            const wrap = document.createElement("div");
+            wrap.className = "cs-line-wrap";
+            const line = document.createElement("div");
+            line.className = "cs-line";
+
+            let htmlA = "";
+            let htmlB = "";
+            let opA = 1;
+            let opB = 1;
+
+            if (op.type === "stay") {
+              htmlA = stepA.htmlLines[op.idxA] || " ";
+              htmlB = stepB.htmlLines[op.idxB] || " ";
+              opA = stepA.focused[op.idxA] ? 1 : UNFOCUSED_OPACITY;
+              opB = stepB.focused[op.idxB] ? 1 : UNFOCUSED_OPACITY;
+              line.innerHTML = htmlA;
+            } else if (op.type === "exit") {
+              htmlA = stepA.htmlLines[op.idxA] || " ";
+              opA = stepA.focused[op.idxA] ? 1 : UNFOCUSED_OPACITY;
+              opB = 0;
+              line.innerHTML = htmlA;
+            } else {
+              htmlB = stepB.htmlLines[op.idxB] || " ";
+              opA = 0;
+              opB = stepB.focused[op.idxB] ? 1 : UNFOCUSED_OPACITY;
+              line.innerHTML = htmlB;
+            }
+
+            wrap.appendChild(line);
+            preEl.appendChild(wrap);
+            domNodes.push({
+              type: op.type,
+              order: op.order,
+              wrap: wrap,
+              line: line,
+              htmlA: htmlA,
+              htmlB: htmlB,
+              htmlDiffers: op.type === "stay" && htmlA !== htmlB,
+              showingB: false,
+              opA: opA,
+              opB: opB,
+            });
+          }
+        }
+
+        function render(p, targetP) {
+          const maxP = steps.length - 1;
+          const clampedP = clamp(p, 0, maxP);
+          const pairIdx = maxP === 0 ? 0 : Math.min(Math.floor(clampedP), maxP - 1);
+          const t = maxP === 0 ? 0 : clampedP - pairIdx;
+
+          if (pairIdx !== activePair) {
+            buildPairDOM(pairIdx);
+          }
+
+          // Update active step indicator bars
+          const u = Math.min(clampedP, clamp(targetP, 0, maxP));
+          const c = Math.max(clampedP, clamp(targetP, 0, maxP));
+          for (let i = 0; i < barEls.length; i++) {
+            const bar = barEls[i];
+            if (!bar) continue;
+            const start = Math.max(u - i, 0);
+            const end = Math.min(c + 1 - i, 1);
+            if (end <= start) {
+              bar.style.top = "0%";
+              bar.style.bottom = "100%";
+              bar.style.opacity = "0";
+            } else {
+              bar.style.top = (start * 100).toFixed(2) + "%";
+              bar.style.bottom = (100 - end * 100).toFixed(2) + "%";
+              bar.style.width = (3 / (1 + c - u)).toFixed(2) + "px";
+              bar.style.opacity = "1";
+            }
+          }
+
+          // Update title & step pill
+          const nearestIdx = clamp(Math.round(clampedP), 0, maxP);
+          if (nearestIdx !== lastStepIdx) {
+            lastStepIdx = nearestIdx;
+            if (pillEl) {
+              pillEl.textContent = (nearestIdx + 1) + " / " + steps.length;
+            }
+            const nextTitle = steps[nearestIdx].title || "";
+            if (titleEl && nextTitle !== lastTitle) {
+              lastTitle = nextTitle;
+              titleEl.textContent = nextTitle;
+              titleEl.classList.toggle("has-title", Boolean(nextTitle));
+            }
+          }
+
+          // Single-step wave framing
+          if (maxP === 0) {
+            const f0 = computeFraming(steps[0], stageW, stageH, Boolean(steps[0].title));
+            preEl.style.transform =
+              "translate3d(0, " + f0.panY.toFixed(2) + "px, 0) scale(" + f0.scale.toFixed(4) + ")";
+            return;
+          }
+
+          const tr = transitions[pairIdx];
+          const exitCount = Math.max(1, tr.exitCount);
+          const enterCount = Math.max(1, tr.enterCount);
+
+          // Animate 3-phase LCS line choreography
+          for (let i = 0; i < domNodes.length; i++) {
+            const node = domNodes[i];
+            const wrap = node.wrap;
+
+            if (node.type === "stay") {
+              wrap.style.height = LINE_H + "px";
+              wrap.style.transform = "translate3d(0, 0, 0)";
+              const op = lerp(node.opA, node.opB, phaseProgress(t, 0.15, 0.85));
+              wrap.style.opacity = op.toFixed(3);
+              if (node.htmlDiffers) {
+                const wantB = t >= 0.5;
+                if (wantB !== node.showingB) {
+                  node.showingB = wantB;
+                  node.line.innerHTML = wantB ? node.htmlB : node.htmlA;
+                }
+              }
+            } else if (node.type === "exit") {
+              // Staggered slide-out in [0, 0.28], height collapse in [0.25, 0.75]
+              const stagger = exitCount > 1 ? (node.order / (exitCount - 1)) * 0.08 : 0;
+              const slideP = phaseProgress(t, stagger, 0.22 + stagger);
+              const collapseP = phaseProgress(t, 0.25, 0.75);
+              const h = LINE_H * (1 - collapseP);
+              const op = node.opA * (1 - slideP);
+              const tx = -SLIDE_X * slideP;
+              wrap.style.height = h.toFixed(2) + "px";
+              wrap.style.opacity = op.toFixed(3);
+              wrap.style.transform = "translate3d(" + tx.toFixed(1) + "px, 0, 0)";
+            } else if (node.type === "enter") {
+              // Height expand in [0.25, 0.75], staggered slide-in in [0.70, 1.00]
+              const stagger = enterCount > 1 ? (node.order / (enterCount - 1)) * 0.08 : 0;
+              const expandP = phaseProgress(t, 0.25, 0.75);
+              const slideP = phaseProgress(t, 0.70 + stagger, 0.92 + stagger);
+              const h = LINE_H * expandP;
+              const op = node.opB * slideP;
+              const tx = SLIDE_X * (1 - slideP);
+              wrap.style.height = h.toFixed(2) + "px";
+              wrap.style.opacity = op.toFixed(3);
+              wrap.style.transform = "translate3d(" + tx.toFixed(1) + "px, 0, 0)";
+            }
+          }
+
+          // Smooth auto-pan & auto-scale between stepA and stepB
+          const fA = computeFraming(steps[pairIdx], stageW, stageH, Boolean(steps[pairIdx].title));
+          const fB = computeFraming(steps[pairIdx + 1], stageW, stageH, Boolean(steps[pairIdx + 1].title));
+          const et = ease(t);
+          const scale = lerp(fA.scale, fB.scale, et);
+          const panY = lerp(fA.panY, fB.panY, et);
+          preEl.style.transform =
+            "translate3d(0, " + panY.toFixed(2) + "px, 0) scale(" + scale.toFixed(4) + ")";
+        }
+
+        const state = {
+          el: waveEl,
+          stepEls: stepEls,
+          target: 0,
+          current: 0,
+          velocity: 0,
+          measure: measureAll,
+          render: render,
+        };
+
+        render(0, 0);
+        return state;
+      }
+
+      function initDiagramWave(waveEl) {
+        const frameEls = Array.from(waveEl.querySelectorAll(".dw-frame"));
+        const stepEls = Array.from(waveEl.querySelectorAll(".didact-step"));
+        const barEls = stepEls.map(function (el) {
+          return el.querySelector(".didact-step-bar");
+        });
+        if (frameEls.length === 0) return null;
+
+        stepEls.forEach(function (stepEl, idx) {
+          const rail = stepEl.querySelector(".didact-step-rail");
+          const bar = barEls[idx];
+          const scrollToStep = function () {
+            const isDesktop = window.innerWidth >= BREAKPOINT;
+            const focusRatio = isDesktop ? 0.5 : 0.72;
+            const rect = stepEl.getBoundingClientRect();
+            const stepCenterDoc = rect.top + window.scrollY + rect.height / 2;
+            window.scrollTo({
+              top: Math.max(0, stepCenterDoc - window.innerHeight * focusRatio),
+              behavior: "smooth",
+            });
+          };
+          if (rail) rail.addEventListener("click", scrollToStep);
+          if (bar) bar.addEventListener("click", scrollToStep);
+        });
+
+        function render(p, targetP) {
+          const maxP = frameEls.length - 1;
+          const clampedP = clamp(p, 0, maxP);
+          const k = Math.floor(clampedP);
+          const t = clampedP - k;
+          const et = ease(t);
+
+          for (let i = 0; i < frameEls.length; i++) {
+            const fr = frameEls[i];
+            if (i === k) {
+              const op = k === maxP ? 1 : 1 - et;
+              const ty = k === maxP ? 0 : -12 * et;
+              const sc = k === maxP ? 1 : 1 - 0.02 * et;
+              fr.style.opacity = op.toFixed(3);
+              fr.style.transform =
+                "translate3d(0, " + ty.toFixed(1) + "px, 0) scale(" + sc.toFixed(4) + ")";
+            } else if (i === k + 1) {
+              const ty = 12 * (1 - et);
+              const sc = 0.98 + 0.02 * et;
+              fr.style.opacity = et.toFixed(3);
+              fr.style.transform =
+                "translate3d(0, " + ty.toFixed(1) + "px, 0) scale(" + sc.toFixed(4) + ")";
+            } else {
+              fr.style.opacity = "0";
+            }
+          }
+
+          const u = Math.min(clampedP, clamp(targetP, 0, maxP));
+          const c = Math.max(clampedP, clamp(targetP, 0, maxP));
+          for (let i = 0; i < barEls.length; i++) {
+            const bar = barEls[i];
+            if (!bar) continue;
+            const start = Math.max(u - i, 0);
+            const end = Math.min(c + 1 - i, 1);
+            if (end <= start) {
+              bar.style.top = "0%";
+              bar.style.bottom = "100%";
+              bar.style.opacity = "0";
+            } else {
+              bar.style.top = (start * 100).toFixed(2) + "%";
+              bar.style.bottom = (100 - end * 100).toFixed(2) + "%";
+              bar.style.width = (3 / (1 + c - u)).toFixed(2) + "px";
+              bar.style.opacity = "1";
+            }
+          }
+        }
+
+        const state = {
+          el: waveEl,
+          stepEls: stepEls,
+          target: 0,
+          current: 0,
+          velocity: 0,
+          measure: function () {},
+          render: render,
+        };
+
+        render(0, 0);
+        return state;
+      }
+
+      // Compute continuous scroll progress for a wave relative to the viewport focus line
+      function computeTargetProgress(stepEls) {
+        const n = stepEls.length;
+        if (n <= 1) return 0;
+        const isDesktop = window.innerWidth >= BREAKPOINT;
+        const focusY = window.innerHeight * (isDesktop ? 0.5 : 0.72);
+
+        const centers = new Array(n);
+        for (let i = 0; i < n; i++) {
+          const r = stepEls[i].getBoundingClientRect();
+          centers[i] = r.top + r.height * 0.5;
+        }
+
+        if (focusY <= centers[0]) return 0;
+        if (focusY >= centers[n - 1]) return n - 1;
+
+        for (let i = 0; i < n - 1; i++) {
+          if (focusY >= centers[i] && focusY <= centers[i + 1]) {
+            const span = Math.max(1, centers[i + 1] - centers[i]);
+            const raw = (focusY - centers[i]) / span;
+            // Subtle reading plateau near step centers (0..0.18 holds step i, 0.82..1 holds i+1)
+            const plateau = clamp((raw - 0.14) / 0.72, 0, 1);
+            return i + plateau;
+          }
+        }
+        return n - 1;
+      }
+
+      // Initialize all waves on the page
+      const controllers = [];
+      const waveElements = Array.from(document.querySelectorAll(".didact-wave"));
+      waveElements.forEach(function (waveEl) {
+        const id = waveEl.getAttribute("data-wave-id");
+        const type = waveEl.getAttribute("data-wave-type");
+        if (type === "code" && id && WAVES_DATA[id]) {
+          const ctrl = initCodeWave(waveEl, WAVES_DATA[id]);
+          if (ctrl) controllers.push(ctrl);
+        } else if (type === "diagram") {
+          const ctrl = initDiagramWave(waveEl);
+          if (ctrl) controllers.push(ctrl);
+        }
+      });
+
+      if (controllers.length === 0) return;
+
+      let rafId = null;
+      let lastTime = 0;
+
+      function updateTargets() {
+        for (let i = 0; i < controllers.length; i++) {
+          controllers[i].target = computeTargetProgress(controllers[i].stepEls);
+        }
+      }
+
+      function tick(now) {
+        const dt = lastTime ? Math.min(0.032, (now - lastTime) / 1000) : 0.016;
+        lastTime = now;
+
+        const reduce = reducedMotionQuery.matches;
+        let moving = false;
+
+        for (let i = 0; i < controllers.length; i++) {
+          const ctrl = controllers[i];
+          if (reduce) {
+            ctrl.current = Math.round(ctrl.target);
+            ctrl.velocity = 0;
+            ctrl.render(ctrl.current, ctrl.target);
+          } else {
+            const stiffness = 180;
+            const damping = 24;
+            const diff = ctrl.target - ctrl.current;
+            const accel = diff * stiffness - ctrl.velocity * damping;
+            ctrl.velocity += accel * dt;
+            ctrl.current += ctrl.velocity * dt;
+
+            if (Math.abs(diff) < 0.0005 && Math.abs(ctrl.velocity) < 0.0005) {
+              ctrl.current = ctrl.target;
+              ctrl.velocity = 0;
+            } else {
+              moving = true;
+            }
+            ctrl.render(ctrl.current, ctrl.target);
+          }
+        }
+
+        if (moving) {
+          rafId = window.requestAnimationFrame(tick);
+        } else {
+          rafId = null;
+          lastTime = 0;
+        }
+      }
+
+      function scheduleTick() {
+        updateTargets();
+        if (rafId === null) {
+          lastTime = 0;
+          rafId = window.requestAnimationFrame(tick);
+        }
+      }
+
+      window.addEventListener("scroll", scheduleTick, { passive: true });
+      window.addEventListener("resize", function () {
+        for (let i = 0; i < controllers.length; i++) {
+          controllers[i].measure();
+        }
+        scheduleTick();
+      });
+
+      // Re-measure once webfonts finish loading
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () {
+          for (let i = 0; i < controllers.length; i++) {
+            controllers[i].measure();
+          }
+          scheduleTick();
+        });
+      }
+
+      // Keyboard navigation: j / k jumps smoothly between scroll steps
+      const allSteps = Array.from(document.querySelectorAll(".didact-step"));
+      window.addEventListener("keydown", function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target.isContentEditable) return;
+        if (e.key !== "j" && e.key !== "k") return;
+        if (allSteps.length === 0) return;
+
+        const isDesktop = window.innerWidth >= BREAKPOINT;
+        const focusRatio = isDesktop ? 0.5 : 0.72;
+        const focusY = window.innerHeight * focusRatio;
+
+        let nearest = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < allSteps.length; i++) {
+          const r = allSteps[i].getBoundingClientRect();
+          const d = Math.abs(r.top + r.height / 2 - focusY);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = i;
+          }
+        }
+
+        const next = e.key === "j"
+          ? Math.min(allSteps.length - 1, nearest + 1)
+          : Math.max(0, nearest - 1);
+        const r = allSteps[next].getBoundingClientRect();
+        const targetScroll = r.top + window.scrollY + r.height / 2 - focusY;
+        window.scrollTo({ top: Math.max(0, targetScroll), behavior: "smooth" });
+      });
+
+      // Initial render at current scroll position
+      scheduleTick();
+    })();
+  </script>
+</body>
+</html>

@@ -270,7 +270,7 @@
       margin: 0 0 28px 0;
       padding: 12px 14px;
       font-family: var(--font-mono);
-      font-size: 85%;
+      font-size: 0.9em;
       line-height: 1.6;
       tab-size: 2;
       hyphens: none;
@@ -516,7 +516,7 @@
       margin: 0;
       padding: 0;
       font-family: var(--font-mono);
-      font-size: 15px;
+      font-size: 16px;
       line-height: var(--line-height-code);
       tab-size: 2;
       white-space: pre;
@@ -1038,7 +1038,7 @@
         if (!measureCtx) return 320;
         const computed = window.getComputedStyle(stageEl);
         const fontFamily = computed.getPropertyValue("--font-mono") || "monospace";
-        measureCtx.font = "15px " + fontFamily.trim();
+        measureCtx.font = "16px " + fontFamily.trim();
         let maxW = 0;
         for (let i = 0; i < step.rawLines.length; i++) {
           const expanded = step.rawLines[i].replace(/\t/g, "  ");

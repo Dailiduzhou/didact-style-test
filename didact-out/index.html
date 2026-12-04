@@ -18,6 +18,11 @@
       --muted-strong: rgba(175, 173, 169, 0.85);
       --highlight: #ebfcf6;
       --code-accent: #aaf6d9;
+      --warn-amber: #e4b86a;
+      --danger-coral: #e6786e;
+      --svg-stroke: rgba(223, 221, 217, 0.30);
+      --svg-panel: rgba(223, 221, 217, 0.03);
+      --svg-divider: rgba(223, 221, 217, 0.12);
       --inline-code: rgb(60, 120, 120);
       --light-code-accent: #0f8f5e;
       --col-width: 420px;
@@ -26,6 +31,7 @@
       --unfocused-opacity: 0.28;
       --font-heading: 'Montserrat', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
       --font-body: 'Merriweather', 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', Georgia, serif;
+      --font-sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: Consolas, Menlo, Monaco, "JetBrains Mono", "SFMono-Regular", "Courier New", monospace;
     }
 
@@ -515,6 +521,8 @@
     .cs-pre {
       margin: 0;
       padding: 0;
+      width: max-content;
+      min-width: 100%;
       font-family: var(--font-mono);
       font-size: 16px;
       line-height: var(--line-height-code);
@@ -574,7 +582,7 @@
       background: linear-gradient(to top, var(--dark-bg), transparent);
     }
 
-    /* DiagramWave sticky visual stage */
+    /* DiagramWave & Split-Stage visual styles */
     .dw-stage {
       position: relative;
       width: 100%;
@@ -583,27 +591,213 @@
       background-color: var(--dark-bg);
       color: var(--light-text);
       display: flex;
-      align-items: center;
-      justify-content: center;
+      flex-direction: column;
     }
 
-    .dw-frame {
-      position: absolute;
-      inset: 0;
+    .didact-split {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--dark-bg);
+      color: var(--light-text);
+    }
+
+    .didact-split-code {
+      position: relative;
+      flex: 0 0 48%;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .didact-wave[data-split-ratio="compact-code"] .didact-split-code {
+      flex: 0 0 36%;
+    }
+
+    .didact-split-sep {
+      height: 1px;
+      flex: 0 0 auto;
+      background-color: var(--svg-divider);
+      margin: 2px 0;
+    }
+
+    .didact-split-viz {
+      position: relative;
+      flex: 1 1 0;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 0 4px 0;
+      overflow: hidden;
+    }
+
+    .viz-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 0 8px 0;
+      flex: 0 0 auto;
+      user-select: none;
+    }
+
+    .viz-label {
+      font-family: var(--font-body);
+      font-size: 12px;
+      letter-spacing: 0.01em;
+      color: rgba(223, 221, 217, 0.56);
+    }
+
+    .viz-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.2;
+      color: var(--code-accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.25s ease;
+      white-space: nowrap;
+    }
+
+    .viz-badge::before {
+      content: "";
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background-color: currentColor;
+      opacity: 0.9;
+    }
+
+    .viz-badge[data-tone="amber"] {
+      color: var(--warn-amber);
+    }
+
+    .viz-badge[data-tone="coral"] {
+      color: var(--danger-coral);
+    }
+
+    .viz-badge[data-tone="muted"] {
+      color: rgba(223, 221, 217, 0.55);
+    }
+
+    .viz-canvas {
+      position: relative;
+      flex: 1 1 0;
+      min-height: 0;
+      width: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px;
-      will-change: opacity, transform;
-      pointer-events: none;
     }
 
-    .dw-frame svg,
-    .dw-frame img {
+    .viz-svg {
+      width: 100%;
+      height: 100%;
       max-width: 100%;
       max-height: 100%;
-      height: auto;
       display: block;
+      overflow: visible;
+    }
+
+    .viz-svg .t-serif {
+      font-family: var(--font-body);
+    }
+
+    .viz-svg .t-sans {
+      font-family: var(--font-heading);
+    }
+
+    .viz-svg .t-mono {
+      font-family: var(--font-mono);
+    }
+
+    /* Subtle ambient motion for active dashed flows & danger alerts */
+    @keyframes dashFlow {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes softPulse {
+      0%, 100% { opacity: 0.72; }
+      50% { opacity: 1; }
+    }
+
+    .svg-flow {
+      animation: dashFlow 1.6s linear infinite;
+    }
+
+    .svg-pulse {
+      animation: softPulse 1.8s ease-in-out infinite;
+    }
+
+    /* Mobile split-mode toggle bar (hidden on desktop) */
+    .split-mobile-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      padding: 6px 0 4px 0;
+      flex: 0 0 auto;
+    }
+
+    .split-tab {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      color: rgba(223, 221, 217, 0.6);
+      background: rgba(223, 221, 217, 0.06);
+      border: 1px solid rgba(223, 221, 217, 0.14);
+      border-radius: 4px;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+
+    .split-tab.is-active {
+      color: var(--code-accent);
+      border-color: rgba(170, 246, 217, 0.4);
+      background: rgba(170, 246, 217, 0.12);
+    }
+
+    @media screen and (max-width: 999px) {
+      .didact-wave[data-split="true"] .didact-sticker-col {
+        height: 54vh;
+      }
+      .didact-split.split-mode-code .didact-split-code {
+        flex: 1 1 100% !important;
+      }
+      .didact-split.split-mode-code .didact-split-sep,
+      .didact-split.split-mode-code .didact-split-viz {
+        display: none;
+      }
+      .didact-split.split-mode-viz .didact-split-code,
+      .didact-split.split-mode-viz .didact-split-sep {
+        display: none;
+      }
+      .didact-split.split-mode-viz .didact-split-viz {
+        flex: 1 1 100%;
+      }
+    }
+
+    @media screen and (min-width: 1000px) {
+      .split-mobile-bar {
+        display: none;
+      }
+      .didact-wave[data-split="true"] .didact-sticker {
+        top: 10vh;
+        height: 80vh;
+        max-height: 760px;
+        min-height: 480px;
+      }
+      .didact-wave[data-wave-type="diagram"] .didact-sticker {
+        top: 18vh;
+        height: 64vh;
+        max-height: 460px;
+        min-height: 360px;
+      }
     }
 
     /* Footer */
@@ -629,6 +823,10 @@
     @media (prefers-reduced-motion: reduce) {
       html {
         scroll-behavior: auto;
+      }
+      .svg-flow,
+      .svg-pulse {
+        animation: none;
       }
     }
   </style>
@@ -683,33 +881,109 @@
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="dw-stage">
-        <div class="dw-frame" style="opacity:1"><svg viewBox="0 0 360 260" width="360" height="260" font-family="monospace" font-size="12">
-  <rect x="40" y="30" width="120" height="190" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="4"/>
-  <text x="100" y="20" text-anchor="middle" fill="#DFDDD9">线程栈</text>
-  <line x1="40" y1="70" x2="160" y2="70" stroke="#DFDDD9" opacity="0.35" stroke-dasharray="3 3"/>
-  <line x1="40" y1="110" x2="160" y2="110" stroke="#DFDDD9" opacity="0.35" stroke-dasharray="3 3"/>
-  <text x="100" y="95" text-anchor="middle" fill="#aaf6d9" font-size="11">执行器帧</text>
-  <text x="100" y="135" text-anchor="middle" fill="#DFDDD9" opacity="0.45" font-size="11">（空闲）</text>
-  <rect x="210" y="60" width="110" height="80" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
-  <text x="265" y="50" text-anchor="middle" fill="#DFDDD9">page() 协程对象</text>
-  <text x="265" y="85" text-anchor="middle" fill="#aaf6d9" font-size="11">state: 状态标签</text>
-  <text x="265" y="105" text-anchor="middle" fill="#aaf6d9" font-size="11">user: u32</text>
-  <text x="265" y="125" text-anchor="middle" fill="#aaf6d9" font-size="11">child future</text>
-</svg></div>
-        <div class="dw-frame" style="opacity:0"><svg viewBox="0 0 360 260" width="360" height="260" font-family="monospace" font-size="12">
-  <rect x="40" y="30" width="120" height="190" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="4"/>
-  <text x="100" y="20" text-anchor="middle" fill="#DFDDD9">线程栈</text>
-  <rect x="50" y="75" width="100" height="70" fill="none" stroke="#aaf6d9" stroke-width="2" rx="4"/>
-  <text x="100" y="65" text-anchor="middle" fill="#DFDDD9" opacity="0.45" font-size="11">poll() 被调用的瞬间</text>
-  <text x="100" y="100" text-anchor="middle" fill="#aaf6d9" font-size="11">match state</text>
-  <text x="100" y="120" text-anchor="middle" fill="#aaf6d9" font-size="11">执行状态分支</text>
-  <rect x="210" y="60" width="110" height="80" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6" opacity="0.9"/>
-  <text x="265" y="50" text-anchor="middle" fill="#DFDDD9">page() 协程对象</text>
-  <text x="265" y="85" text-anchor="middle" fill="#DFDDD9" font-size="11">state: WaitOrder</text>
-  <text x="265" y="105" text-anchor="middle" fill="#DFDDD9" font-size="11">user: 7</text>
-  <text x="265" y="125" text-anchor="middle" fill="#DFDDD9" font-size="11">child future</text>
-  <path d="M 150 105 C 180 105 180 100 210 100" fill="none" stroke="#aaf6d9" stroke-width="1.5" stroke-dasharray="4 3"/>
-</svg></div>
+        <div class="viz-header">
+          <span class="viz-label">图 01 · 线程栈与协程对象</span>
+          <span class="viz-badge" id="w2-badge" data-tone="amber">suspended</span>
+        </div>
+        <div class="viz-canvas">
+          <svg class="viz-svg" viewBox="0 0 420 310" aria-label="线程栈与无栈协程对象内存模型">
+            <defs>
+              <marker id="w2-arw-mint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
+              </marker>
+              <marker id="w2-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+              </marker>
+              <pattern id="w2-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(223,221,217,0.09)" stroke-width="1"/>
+              </pattern>
+            </defs>
+
+            <!-- Left Column: Open-top Architectural Stack Well -->
+            <text x="102" y="24" text-anchor="middle" fill="#DFDDD9" font-size="13" font-weight="700" class="t-serif">线程调用栈</text>
+            <text x="102" y="40" text-anchor="middle" fill="rgba(223,221,217,0.40)" font-size="10.5" class="t-mono">thread stack</text>
+
+            <!-- Open U-well (open at bottom/top -> open top, closed base like a real stack) -->
+            <rect x="26" y="54" width="152" height="196" fill="url(#w2-hatch)" stroke="none"/>
+            <path d="M 26 52 L 26 250 L 178 250 L 178 52" fill="none" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+
+            <!-- Fixed Executor Frame (flat architectural row) -->
+            <rect x="27" y="54" width="150" height="44" fill="#202226" stroke="none"/>
+            <line x1="26" y1="98" x2="178" y2="98" stroke="rgba(223,221,217,0.34)" stroke-width="1"/>
+            <text x="102" y="74" text-anchor="middle" fill="#DFDDD9" font-size="11.5" class="t-mono">executor</text>
+            <text x="102" y="90" text-anchor="middle" fill="rgba(223,221,217,0.48)" font-size="10" class="t-serif">执行器基础帧</text>
+
+            <!-- Idle Stack Annotation (Step 0) -->
+            <g id="w2-idle-group">
+              <text x="102" y="166" text-anchor="middle" fill="rgba(223,221,217,0.46)" font-size="12" font-style="italic" class="t-serif">空闲</text>
+              <text x="102" y="185" text-anchor="middle" fill="rgba(223,221,217,0.32)" font-size="10.5" class="t-serif">无挂起的协程栈帧</text>
+            </g>
+
+            <!-- Transient poll() Frame (Step 1) -->
+            <g id="w2-poll-frame" opacity="0">
+              <rect x="30" y="102" width="144" height="68" rx="2" fill="#202226" stroke="#aaf6d9" stroke-width="1.5"/>
+              <text x="102" y="124" text-anchor="middle" fill="#aaf6d9" font-size="11.5" font-weight="700" class="t-mono">PageFuture::poll()</text>
+              <line x1="42" y1="133" x2="162" y2="133" stroke="rgba(170,246,217,0.18)" stroke-width="1"/>
+              <text x="102" y="150" text-anchor="middle" fill="#DFDDD9" font-size="10.5" class="t-mono">match self.state</text>
+              <text x="102" y="163" text-anchor="middle" fill="rgba(223,221,217,0.52)" font-size="9.5" class="t-serif">短暂压栈 · 几微秒</text>
+            </g>
+
+            <!-- Transient Pop / Unwind Indicator (Step 1) -->
+            <g id="w2-pop-group" opacity="0">
+              <path d="M 102 175 L 102 198 C 102 208 54 208 54 190 L 54 176" fill="none" stroke="#e4b86a" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#w2-arw-amber)" class="svg-flow"/>
+              <text x="102" y="224" text-anchor="middle" fill="#e4b86a" font-size="10.5" class="t-mono">return Pending</text>
+              <text x="102" y="239" text-anchor="middle" fill="rgba(228,184,106,0.78)" font-size="10" class="t-serif">返回即弹栈清空</text>
+            </g>
+
+            <!-- Stack Pointer Tick -->
+            <g id="w2-sp" transform="translate(0, 0)">
+              <line x1="6" y1="98" x2="21" y2="98" stroke="#aaf6d9" stroke-width="1.3" marker-end="url(#w2-arw-mint)"/>
+              <text x="12" y="91" text-anchor="middle" fill="#aaf6d9" font-size="9.5" class="t-mono">sp</text>
+            </g>
+
+            <!-- Right Column: Architectural Struct Table (PageFuture) -->
+            <text x="322" y="24" text-anchor="middle" fill="#DFDDD9" font-size="13" font-weight="700" class="t-serif">page() 协程对象</text>
+            <text x="322" y="40" text-anchor="middle" fill="rgba(223,221,217,0.40)" font-size="10.5" class="t-serif">堆或调用者内存 · 不在栈上</text>
+
+            <g id="w2-obj">
+              <rect id="w2-obj-border" x="236" y="64" width="172" height="164" rx="2" fill="#202226" stroke="#aaf6d9" stroke-width="1.5"/>
+              <!-- Header row -->
+              <line x1="236" y1="96" x2="408" y2="96" stroke="rgba(223,221,217,0.22)" stroke-width="1"/>
+              <text x="248" y="84" fill="#DFDDD9" font-size="11.5" font-weight="700" class="t-mono">PageFuture</text>
+              <text x="396" y="84" text-anchor="end" fill="#aaf6d9" font-size="10.5" class="t-mono">24 B</text>
+
+              <!-- Row 1: state -->
+              <rect id="w2-f1-bg" x="237" y="97" width="170" height="42" fill="rgba(170,246,217,0.04)" stroke="none"/>
+              <line x1="236" y1="139" x2="408" y2="139" stroke="rgba(223,221,217,0.14)" stroke-width="1"/>
+              <text x="248" y="122" fill="rgba(223,221,217,0.52)" font-size="11" class="t-mono">state</text>
+              <text id="w2-state-val" x="396" y="122" text-anchor="end" fill="#aaf6d9" font-size="11.5" font-weight="700" class="t-mono">WaitUser</text>
+
+              <!-- Row 2: user -->
+              <rect id="w2-f2-bg" x="237" y="140" width="170" height="42" fill="transparent" stroke="none"/>
+              <line x1="236" y1="182" x2="408" y2="182" stroke="rgba(223,221,217,0.14)" stroke-width="1"/>
+              <text x="248" y="165" fill="rgba(223,221,217,0.52)" font-size="11" class="t-mono">user</text>
+              <text id="w2-user-val" x="396" y="165" text-anchor="end" fill="#DFDDD9" font-size="11" class="t-mono">—</text>
+
+              <!-- Row 3: child -->
+              <text x="248" y="209" fill="rgba(223,221,217,0.52)" font-size="11" class="t-mono">child</text>
+              <text id="w2-child-val" x="396" y="209" text-anchor="end" fill="#DFDDD9" font-size="11" class="t-mono">FetchUser</text>
+
+              <!-- Bracket caption underneath struct -->
+              <text x="322" y="247" text-anchor="middle" fill="rgba(170,246,217,0.72)" font-size="10.5" class="t-serif">协程的“栈帧”内联于此</text>
+            </g>
+
+            <!-- Clean hairline bus from poll() to PageFuture -->
+            <g id="w2-link-group" opacity="0">
+              <path id="w2-link-path" d="M 176 136 C 206 136 204 118 232 118" fill="none" stroke="#aaf6d9" stroke-width="1.5" marker-end="url(#w2-arw-mint)"/>
+              <rect x="180" y="96" width="54" height="15" fill="#202226"/>
+              <text x="207" y="106.5" text-anchor="middle" fill="#aaf6d9" font-size="9" class="t-mono">&amp;mut self</text>
+            </g>
+
+            <!-- Naked Editorial Footnote (no box) -->
+            <line x1="26" y1="274" x2="408" y2="274" stroke="rgba(223,221,217,0.10)" stroke-width="1"/>
+            <text id="w2-caption" x="217" y="294" text-anchor="middle" fill="rgba(223,221,217,0.68)" font-size="11.5" class="t-serif">挂起时局部变量存放在结构体中，线程栈零占用。</text>
+          </svg>
+        </div>
       </div>
     </div>
   </div>
@@ -755,17 +1029,145 @@
 <p>我们把 <code>page()</code> 的每个 <code>.await</code> 想成一个<strong>状态</strong>。挂起点之间的代码就是状态之间的迁移。于是 <code>async fn</code> 的骨架，是一个编译器生成的 enum + <code>match</code>：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-4" data-wave-type="code">
+<section class="didact-wave" data-wave-id="wave-4" data-wave-type="code" data-split="true">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
-      <div class="cs-stage">
-        <div class="cs-title"></div>
-        <div class="cs-toolbar">
-          <span class="cs-step-pill">1 / 6</span>
-          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+      <div class="didact-split" data-split-root="wave-4">
+        <div class="split-mobile-bar">
+          <button type="button" class="split-tab is-active" data-mode="both">分屏</button>
+          <button type="button" class="split-tab" data-mode="code">代码</button>
+          <button type="button" class="split-tab" data-mode="viz">图解</button>
         </div>
-        <div class="cs-viewport">
-          <pre class="cs-pre"></pre>
+        <div class="didact-split-code">
+          <div class="cs-stage">
+            <div class="cs-title"></div>
+            <div class="cs-toolbar">
+              <span class="cs-step-pill">1 / 6</span>
+              <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+            </div>
+            <div class="cs-viewport">
+              <pre class="cs-pre"></pre>
+            </div>
+          </div>
+        </div>
+        <div class="didact-split-sep"></div>
+        <div class="didact-split-viz">
+          <div class="viz-header">
+            <span class="viz-label">图 02 · 状态机与内存复用</span>
+            <span class="viz-badge" id="w4-badge" data-tone="mint">enum · 24B</span>
+          </div>
+          <div class="viz-canvas">
+            <svg class="viz-svg" viewBox="0 0 420 220" aria-label="PageFuture 状态机转移与 24B 内存复用图">
+              <defs>
+                <marker id="w4-arw-dim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="rgba(223,221,217,0.34)"/>
+                </marker>
+                <marker id="w4-arw-mint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
+                </marker>
+                <marker id="w4-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+                </marker>
+                <pattern id="w4-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(223,221,217,0.10)" stroke-width="1"/>
+                </pattern>
+              </defs>
+
+              <!-- Minimal architectural top loop bracket -->
+              <g id="w4-loop-group" opacity="0.22">
+                <path d="M 48 30 L 48 14 L 372 14 L 372 30" fill="none" stroke="#aaf6d9" stroke-width="1.1" stroke-dasharray="4 3" class="svg-flow"/>
+                <rect x="148" y="6" width="124" height="16" fill="#202226"/>
+                <text id="w4-loop-text" x="210" y="17.5" text-anchor="middle" fill="#aaf6d9" font-size="10" class="t-mono">loop { match *this }</text>
+              </g>
+
+              <!-- Transition hairlines -->
+              <line id="w4-e01" x1="82" y1="50" x2="104" y2="50" stroke="rgba(223,221,217,0.32)" stroke-width="1.3" marker-end="url(#w4-arw-dim)"/>
+              <line id="w4-e12" x1="196" y1="50" x2="218" y2="50" stroke="rgba(223,221,217,0.32)" stroke-width="1.3" marker-end="url(#w4-arw-dim)"/>
+              <line id="w4-e23" x1="314" y1="50" x2="336" y2="50" stroke="rgba(223,221,217,0.32)" stroke-width="1.3" marker-end="url(#w4-arw-dim)"/>
+
+              <!-- 4 Editorial State Nodes (sharp rx=2, matte fill, CodeSurfer 0.28 dimming) -->
+              <g id="w4-n-start">
+                <rect x="10" y="34" width="70" height="32" rx="2" fill="#202226" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+                <text x="45" y="54" text-anchor="middle" fill="#DFDDD9" font-size="11.5" class="t-mono">Start</text>
+              </g>
+              <g id="w4-n-user">
+                <rect x="106" y="34" width="88" height="32" rx="2" fill="#202226" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+                <text x="150" y="54" text-anchor="middle" fill="#DFDDD9" font-size="11.5" class="t-mono">WaitUser</text>
+              </g>
+              <g id="w4-n-order">
+                <rect x="220" y="34" width="92" height="32" rx="2" fill="#202226" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+                <text x="266" y="54" text-anchor="middle" fill="#DFDDD9" font-size="11.5" class="t-mono">WaitOrder</text>
+              </g>
+              <g id="w4-n-done">
+                <rect x="338" y="34" width="70" height="32" rx="2" fill="#202226" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+                <text x="373" y="54" text-anchor="middle" fill="#DFDDD9" font-size="11.5" class="t-mono">Done</text>
+              </g>
+
+              <!-- Naked editorial escape annotations (no pills) -->
+              <g id="w4-pend1" opacity="0">
+                <path d="M 150 66 L 150 92 L 106 92" fill="none" stroke="#e4b86a" stroke-width="1.3" marker-end="url(#w4-arw-amber)"/>
+                <text x="100" y="95.5" text-anchor="end" fill="#e4b86a" font-size="10.5" class="t-mono">return Pending</text>
+              </g>
+
+              <g id="w4-pend2" opacity="0">
+                <line x1="266" y1="66" x2="266" y2="83" stroke="#e4b86a" stroke-width="1.2" marker-end="url(#w4-arw-amber)"/>
+                <text x="266" y="97" text-anchor="middle" fill="#e4b86a" font-size="10" class="t-mono">Pending</text>
+              </g>
+
+              <g id="w4-ready" opacity="0">
+                <line x1="373" y1="66" x2="373" y2="83" stroke="#aaf6d9" stroke-width="1.3" marker-end="url(#w4-arw-mint)"/>
+                <text x="373" y="97" text-anchor="middle" fill="#aaf6d9" font-size="10.5" class="t-mono">Ready(u + o)</text>
+              </g>
+
+              <!-- Lower Band: Flat Textbook Tagged-Union Memory Strip (rx=0) -->
+              <text x="10" y="130" fill="rgba(223,221,217,0.52)" font-size="11" class="t-mono">PageFuture</text>
+              <text id="w4-mem-hint" x="410" y="130" text-anchor="end" fill="rgba(223,221,217,0.72)" font-size="11" class="t-serif">同一块 24B 空间按变体复用</text>
+
+              <!-- Outer flat memory container -->
+              <rect x="10" y="140" width="400" height="46" fill="#202226" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+
+              <!-- Tag cell (left 88px) -->
+              <rect id="w4-tag-box" x="10" y="140" width="88" height="46" fill="rgba(170,246,217,0.04)" stroke="#aaf6d9" stroke-width="1.2"/>
+              <text x="54" y="155" text-anchor="middle" fill="rgba(223,221,217,0.45)" font-size="8.5" letter-spacing="0.08em" class="t-mono">TAG</text>
+              <text id="w4-tag-val" x="54" y="174" text-anchor="middle" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">Start</text>
+
+              <!-- Payload Variant A: Overview (delicate diagonal hatch) -->
+              <g id="w4-pay-overview" opacity="1">
+                <rect x="98" y="140" width="312" height="46" fill="url(#w4-hatch)" stroke="none"/>
+                <text x="254" y="160" text-anchor="middle" fill="#DFDDD9" font-size="11" class="t-mono">union payload</text>
+                <text x="254" y="176" text-anchor="middle" fill="rgba(223,221,217,0.52)" font-size="10" class="t-serif">WaitUser 与 WaitOrder 共享此段字节</text>
+              </g>
+
+              <!-- Payload Variant B: WaitUser -->
+              <g id="w4-pay-user" opacity="0">
+                <rect id="w4-pay-user-rect" x="98" y="140" width="312" height="46" fill="#202226" stroke="#aaf6d9" stroke-width="1.3"/>
+                <text id="w4-pay-user-title" x="254" y="160" text-anchor="middle" fill="#aaf6d9" font-size="11.5" font-weight="700" class="t-mono">user_fut: FetchUser</text>
+                <text id="w4-pay-user-sub" x="254" y="176" text-anchor="middle" fill="rgba(223,221,217,0.62)" font-size="10" class="t-serif">子协程直接内联在当前变体中</text>
+              </g>
+
+              <!-- Payload Variant C: WaitOrder (split by 1px architectural divider) -->
+              <g id="w4-pay-order" opacity="0">
+                <rect x="98" y="140" width="104" height="46" fill="rgba(170,246,217,0.05)" stroke="#aaf6d9" stroke-width="1.2"/>
+                <text x="150" y="160" text-anchor="middle" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">user: u32</text>
+                <text x="150" y="176" text-anchor="middle" fill="rgba(223,221,217,0.58)" font-size="9.5" class="t-serif">跨挂起点存活</text>
+
+                <rect x="202" y="140" width="208" height="46" fill="#202226" stroke="#e4b86a" stroke-width="1.2"/>
+                <text x="306" y="160" text-anchor="middle" fill="#e4b86a" font-size="11" font-weight="700" class="t-mono">order_fut: FetchOrder</text>
+                <text x="306" y="176" text-anchor="middle" fill="rgba(223,221,217,0.58)" font-size="9.5" class="t-serif">复用原 user_fut 空间</text>
+              </g>
+
+              <!-- Engineering byte ruler ticks -->
+              <line x1="10" y1="194" x2="10" y2="199" stroke="rgba(223,221,217,0.32)" stroke-width="1"/>
+              <line x1="98" y1="194" x2="98" y2="199" stroke="rgba(223,221,217,0.32)" stroke-width="1"/>
+              <line x1="202" y1="194" x2="202" y2="199" stroke="rgba(223,221,217,0.32)" stroke-width="1"/>
+              <line x1="410" y1="194" x2="410" y2="199" stroke="rgba(223,221,217,0.32)" stroke-width="1"/>
+              <line x1="10" y1="196" x2="410" y2="196" stroke="rgba(223,221,217,0.14)" stroke-width="1"/>
+              <text x="10" y="212" fill="rgba(223,221,217,0.42)" font-size="9.5" class="t-mono">0 B</text>
+              <text x="98" y="212" text-anchor="middle" fill="rgba(223,221,217,0.42)" font-size="9.5" class="t-mono">4 B</text>
+              <text x="202" y="212" text-anchor="middle" fill="rgba(223,221,217,0.42)" font-size="9.5" class="t-mono">8 B</text>
+              <text x="410" y="212" text-anchor="end" fill="rgba(223,221,217,0.52)" font-size="9.5" class="t-mono">24 B</text>
+            </svg>
+          </div>
         </div>
       </div>
     </div>
@@ -826,17 +1228,135 @@
 <p>现在把整个链条串起来。<code>.await</code> 展开为一个 <code>loop</code> + <code>poll</code> 循环，这是<strong>理解挂起机制的最后一块拼图</strong>：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-6" data-wave-type="code">
+<section class="didact-wave" data-wave-id="wave-6" data-wave-type="code" data-split="true" data-split-ratio="compact-code">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
-      <div class="cs-stage">
-        <div class="cs-title"></div>
-        <div class="cs-toolbar">
-          <span class="cs-step-pill">1 / 4</span>
-          <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+      <div class="didact-split" data-split-root="wave-6">
+        <div class="split-mobile-bar">
+          <button type="button" class="split-tab is-active" data-mode="both">分屏</button>
+          <button type="button" class="split-tab" data-mode="code">代码</button>
+          <button type="button" class="split-tab" data-mode="viz">图解</button>
         </div>
-        <div class="cs-viewport">
-          <pre class="cs-pre"></pre>
+        <div class="didact-split-code">
+          <div class="cs-stage">
+            <div class="cs-title"></div>
+            <div class="cs-toolbar">
+              <span class="cs-step-pill">1 / 4</span>
+              <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+            </div>
+            <div class="cs-viewport">
+              <pre class="cs-pre"></pre>
+            </div>
+          </div>
+        </div>
+        <div class="didact-split-sep"></div>
+        <div class="didact-split-viz">
+          <div class="viz-header">
+            <span class="viz-label" id="w6-label">图 03 · .await 穿透返回</span>
+            <span class="viz-badge" id="w6-badge" data-tone="mint">.await</span>
+          </div>
+          <div class="viz-canvas">
+            <svg class="viz-svg" viewBox="0 0 420 245" aria-label=".await 调用链返回与内联内存大小对比图">
+              <defs>
+                <marker id="w6-arw-mint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
+                </marker>
+                <marker id="w6-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+                </marker>
+                <marker id="w6-arw-dim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="rgba(223,221,217,0.45)"/>
+                </marker>
+              </defs>
+
+              <!-- MODE A: .await Call Chain & Unwind (Steps 0, 1, 2) -->
+              <g id="w6-mode-await">
+                <text x="10" y="18" fill="rgba(223,221,217,0.48)" font-size="11" class="t-serif">一次 poll 内的普通函数调用链</text>
+
+                <!-- Frame 1: Executor -->
+                <rect x="10" y="34" width="98" height="44" rx="2" fill="#202226" stroke="rgba(223,221,217,0.38)" stroke-width="1.2"/>
+                <text x="59" y="53" text-anchor="middle" fill="#DFDDD9" font-size="11.5" class="t-mono">executor</text>
+                <text x="59" y="68" text-anchor="middle" fill="rgba(223,221,217,0.45)" font-size="9.5" class="t-mono">block_on</text>
+
+                <!-- Call 1 -> 2 -->
+                <line x1="110" y1="56" x2="142" y2="56" stroke="rgba(223,221,217,0.42)" stroke-width="1.2" marker-end="url(#w6-arw-dim)"/>
+                <text x="126" y="49" text-anchor="middle" fill="rgba(223,221,217,0.45)" font-size="9" class="t-mono">poll</text>
+
+                <!-- Frame 2: page::poll -->
+                <g id="w6-f-page">
+                  <rect id="w6-f-page-rect" x="146" y="34" width="112" height="44" rx="2" fill="#202226" stroke="#aaf6d9" stroke-width="1.4"/>
+                  <text x="202" y="53" text-anchor="middle" fill="#aaf6d9" font-size="11.5" class="t-mono">page::poll</text>
+                  <text x="202" y="68" text-anchor="middle" fill="rgba(223,221,217,0.55)" font-size="10" class="t-serif">外层协程</text>
+                </g>
+
+                <!-- Call 2 -> 3 -->
+                <line id="w6-call-23" x1="260" y1="56" x2="292" y2="56" stroke="#aaf6d9" stroke-width="1.2" marker-end="url(#w6-arw-mint)"/>
+                <text x="276" y="49" text-anchor="middle" fill="#aaf6d9" font-size="9" class="t-mono">poll</text>
+
+                <!-- Frame 3: fetch_user -->
+                <g id="w6-f-child">
+                  <rect id="w6-f-child-rect" x="296" y="34" width="114" height="44" rx="2" fill="#202226" stroke="#aaf6d9" stroke-width="1.4"/>
+                  <text x="353" y="53" text-anchor="middle" fill="#aaf6d9" font-size="11" class="t-mono">fetch_user</text>
+                  <text x="353" y="68" text-anchor="middle" fill="rgba(223,221,217,0.55)" font-size="10" class="t-serif">子协程</text>
+                </g>
+
+                <!-- Branch 1: Ready(v) -> break v (clean masked editorial text, no box) -->
+                <g id="w6-branch-ready" opacity="0.28">
+                  <path id="w6-ready-path" d="M 332 82 C 332 118 220 118 220 84" fill="none" stroke="#aaf6d9" stroke-width="1.3" marker-end="url(#w6-arw-mint)"/>
+                  <rect x="220" y="102" width="116" height="16" fill="#202226"/>
+                  <text x="278" y="114" text-anchor="middle" fill="#aaf6d9" font-size="10" class="t-mono">Ready(v) → break</text>
+                </g>
+
+                <!-- Branch 2: Pending -> Full Unwind Sweep (clean editorial arc) -->
+                <g id="w6-branch-pending" opacity="0.24">
+                  <path id="w6-pending-path" d="M 374 82 C 388 182 50 182 59 84" fill="none" stroke="#e4b86a" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#w6-arw-amber)" class="svg-flow"/>
+                  <rect x="92" y="156" width="244" height="18" fill="#202226"/>
+                  <text x="214" y="169" text-anchor="middle" fill="#e4b86a" font-size="11" class="t-serif">Pending：一路 return 回执行器，调用栈清零</text>
+                </g>
+
+                <!-- Step 2 Naked Editorial Footnote -->
+                <g id="w6-checkpoint-pill" opacity="0">
+                  <line x1="10" y1="202" x2="410" y2="202" stroke="rgba(223,221,217,0.12)" stroke-width="1"/>
+                  <text x="210" y="223" text-anchor="middle" fill="rgba(223,221,217,0.72)" font-size="11" class="t-serif">
+                    <tspan fill="#e4b86a">挂起</tspan> = 此处 return Pending　·　<tspan fill="#aaf6d9">恢复</tspan> = 下次 poll 跳回此处
+                  </text>
+                </g>
+              </g>
+
+              <!-- MODE B: Architectural Inline Byte Scale Comparison (Step 3) -->
+              <g id="w6-mode-size" opacity="0">
+                <text x="10" y="20" fill="rgba(223,221,217,0.52)" font-size="11" class="t-serif">真实字节大小测量 · 嵌套 async 直接内联</text>
+
+                <!-- Row 1: ready() = 1 B -->
+                <text x="10" y="56" fill="#DFDDD9" font-size="11.5" class="t-mono">ready()</text>
+                <rect x="96" y="42" width="12" height="22" fill="rgba(170,246,217,0.22)" stroke="#aaf6d9" stroke-width="1.2"/>
+                <text x="118" y="57" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">1 B</text>
+                <text x="150" y="57" fill="rgba(223,221,217,0.48)" font-size="10.5" class="t-serif">无挂起点，无跨越变量</text>
+
+                <!-- Row 2: page() = 24 B -->
+                <text x="10" y="106" fill="#DFDDD9" font-size="11.5" class="t-mono">page()</text>
+                <rect x="96" y="84" width="264" height="36" fill="#202226" stroke="rgba(223,221,217,0.38)" stroke-width="1.2"/>
+                <line x1="146" y1="84" x2="146" y2="120" stroke="rgba(223,221,217,0.24)" stroke-width="1"/>
+                <line x1="216" y1="84" x2="216" y2="120" stroke="rgba(223,221,217,0.24)" stroke-width="1"/>
+                <text x="121" y="106" text-anchor="middle" fill="#aaf6d9" font-size="10" class="t-mono">tag</text>
+                <text x="181" y="106" text-anchor="middle" fill="#DFDDD9" font-size="10" class="t-mono">user</text>
+                <text x="288" y="106" text-anchor="middle" fill="#e4b86a" font-size="10" class="t-mono">max child fut</text>
+                <text x="372" y="106" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">24 B</text>
+
+                <!-- Row 3: handler() = 24 B (inlines page() directly!) -->
+                <text x="10" y="172" fill="#aaf6d9" font-size="11.5" font-weight="700" class="t-mono">handler()</text>
+                <rect x="96" y="142" width="264" height="58" rx="1" fill="#202226" stroke="#aaf6d9" stroke-width="1.4"/>
+                <text x="106" y="158" fill="rgba(170,246,217,0.75)" font-size="10" class="t-mono">handler 外壳</text>
+                <rect x="106" y="166" width="244" height="26" fill="rgba(170,246,217,0.04)" stroke="rgba(170,246,217,0.55)" stroke-width="1" stroke-dasharray="3 3"/>
+                <text x="228" y="183" text-anchor="middle" fill="#DFDDD9" font-size="10.5" class="t-serif">直接内联 <tspan class="t-mono">page()</tspan> 本体（无堆指针）</text>
+                <text x="372" y="175" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">24 B</text>
+
+                <!-- Naked editorial footnote -->
+                <line x1="10" y1="216" x2="410" y2="216" stroke="rgba(223,221,217,0.12)" stroke-width="1"/>
+                <text x="210" y="235" text-anchor="middle" fill="rgba(223,221,217,0.68)" font-size="11" class="t-serif">子协程直接长在父协程身体里 · 0 次堆分配</text>
+              </g>
+            </svg>
+          </div>
         </div>
       </div>
     </div>
@@ -863,27 +1383,99 @@
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="dw-stage">
-        <div class="dw-frame" style="opacity:1"><svg viewBox="0 0 360 240" width="360" height="240" font-family="monospace" font-size="12">
-  <rect x="60" y="20" width="240" height="70" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6"/>
-  <text x="180" y="40" text-anchor="middle" fill="#DFDDD9">poll(fut) → Pending</text>
-  <text x="180" y="62" text-anchor="middle" fill="#aaf6d9">waker.clone() 交给定时器</text>
-  <rect x="110" y="140" width="140" height="60" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6" opacity="0.5"/>
-  <text x="180" y="175" text-anchor="middle" fill="#DFDDD9" opacity="0.5">执行器：挂起线程</text>
-</svg></div>
-        <div class="dw-frame" style="opacity:0"><svg viewBox="0 0 360 240" width="360" height="240" font-family="monospace" font-size="12">
-  <rect x="60" y="20" width="240" height="70" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
-  <text x="180" y="40" text-anchor="middle" fill="#DFDDD9">定时器到期</text>
-  <text x="180" y="62" text-anchor="middle" fill="#aaf6d9">waker.wake() ✨</text>
-  <rect x="110" y="140" width="140" height="60" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
-  <text x="180" y="165" text-anchor="middle" fill="#aaf6d9">执行器被唤醒</text>
-  <text x="180" y="185" text-anchor="middle" fill="#DFDDD9">重新 poll 同一个协程</text>
-  <path d="M 180 95 L 180 135" fill="none" stroke="#aaf6d9" stroke-width="2" marker-end="url(#arw)"/>
-  <defs>
-    <marker id="arw" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
-      <path d="M0,0 L8,4 L0,8 z" fill="#aaf6d9"/>
-    </marker>
-  </defs>
-</svg></div>
+        <div class="viz-header">
+          <span class="viz-label">图 04 · Waker 唤醒闭环</span>
+          <span class="viz-badge" id="w7-badge" data-tone="amber">parked</span>
+        </div>
+        <div class="viz-canvas">
+          <svg class="viz-svg" viewBox="0 0 420 320" aria-label="Executor、Future 与 Timer 之间的 Waker 唤醒闭环图">
+            <defs>
+              <marker id="w7-arw-mint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
+              </marker>
+              <marker id="w7-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+              </marker>
+            </defs>
+
+            <!-- Actor 1: Executor (Top-Left, flat tabular architecture) -->
+            <g id="w7-exec">
+              <rect id="w7-exec-box" x="12" y="24" width="166" height="98" rx="2" fill="#202226" stroke="rgba(223,221,217,0.34)" stroke-width="1.2"/>
+              <line x1="12" y1="54" x2="178" y2="54" stroke="rgba(223,221,217,0.16)" stroke-width="1"/>
+              <line x1="12" y1="88" x2="178" y2="88" stroke="rgba(223,221,217,0.12)" stroke-width="1"/>
+              <text x="24" y="43" fill="#DFDDD9" font-size="12" font-weight="700" class="t-serif">执行器</text>
+              <text x="166" y="43" text-anchor="end" fill="rgba(223,221,217,0.42)" font-size="10" class="t-mono">Executor</text>
+
+              <!-- Queue row -->
+              <text x="24" y="75" fill="rgba(223,221,217,0.48)" font-size="10.5" class="t-mono">queue</text>
+              <g id="w7-queue-empty">
+                <text x="166" y="75" text-anchor="end" fill="rgba(223,221,217,0.32)" font-size="10.5" class="t-mono">[ ]</text>
+              </g>
+              <g id="w7-queue-ready" opacity="0">
+                <text x="166" y="75" text-anchor="end" fill="#aaf6d9" font-size="10.5" font-weight="700" class="t-mono">[ page() ]</text>
+              </g>
+
+              <!-- Status row -->
+              <text id="w7-exec-status" x="95" y="109" text-anchor="middle" fill="#e4b86a" font-size="10.5" class="t-serif">线程休眠 · 0% CPU</text>
+            </g>
+
+            <!-- Actor 2: Future Object (Top-Right) -->
+            <g id="w7-fut">
+              <rect id="w7-fut-box" x="242" y="24" width="166" height="98" rx="2" fill="#202226" stroke="rgba(223,221,217,0.38)" stroke-width="1.2"/>
+              <line x1="242" y1="54" x2="408" y2="54" stroke="rgba(223,221,217,0.16)" stroke-width="1"/>
+              <line x1="242" y1="88" x2="408" y2="88" stroke="rgba(223,221,217,0.12)" stroke-width="1"/>
+              <text x="254" y="43" fill="#DFDDD9" font-size="11.5" font-weight="700" class="t-mono">page()</text>
+              <text x="396" y="43" text-anchor="end" fill="rgba(170,246,217,0.68)" font-size="10" class="t-mono">@0x1000</text>
+
+              <text x="254" y="75" fill="rgba(223,221,217,0.48)" font-size="10.5" class="t-mono">state</text>
+              <text x="396" y="75" text-anchor="end" fill="#DFDDD9" font-size="10.5" class="t-mono">WaitUser</text>
+
+              <text x="325" y="109" text-anchor="middle" fill="#aaf6d9" font-size="10" class="t-mono">cx.waker().clone()</text>
+            </g>
+
+            <!-- Actor 3: Timer / Reactor (Bottom-Center) -->
+            <g id="w7-timer">
+              <rect id="w7-timer-box" x="108" y="206" width="204" height="92" rx="2" fill="#202226" stroke="rgba(223,221,217,0.36)" stroke-width="1.2"/>
+              <line x1="108" y1="236" x2="312" y2="236" stroke="rgba(223,221,217,0.14)" stroke-width="1"/>
+              <text x="120" y="225" fill="#DFDDD9" font-size="12" font-weight="700" class="t-serif">事件源</text>
+              <text x="300" y="225" text-anchor="end" fill="rgba(223,221,217,0.44)" font-size="10" class="t-mono">Timer / Reactor</text>
+
+              <!-- Minimal hairline progress bar -->
+              <rect x="122" y="248" width="176" height="4" fill="rgba(223,221,217,0.12)"/>
+              <rect id="w7-timer-fill" x="122" y="248" width="48" height="4" fill="#e4b86a"/>
+              <text id="w7-timer-txt" x="210" y="269" text-anchor="middle" fill="#e4b86a" font-size="10.5" class="t-serif">等待定时器到期…</text>
+
+              <line x1="122" y1="278" x2="298" y2="278" stroke="rgba(223,221,217,0.10)" stroke-width="1"/>
+              <text x="210" y="292" text-anchor="middle" fill="rgba(170,246,217,0.78)" font-size="9.5" class="t-mono">saved: Waker</text>
+            </g>
+
+            <!-- Top Arc 1: Pending return (Step 0) -->
+            <g id="w7-arc-pending">
+              <path d="M 238 62 Q 210 44 182 62" fill="none" stroke="#e4b86a" stroke-width="1.3" stroke-dasharray="3 3" marker-end="url(#w7-arw-amber)"/>
+              <text x="210" y="42" text-anchor="middle" fill="#e4b86a" font-size="9.5" class="t-mono">Pending</text>
+            </g>
+
+            <!-- Top Arc 2: Re-poll same coroutine (Step 1) -->
+            <g id="w7-arc-repoll" opacity="0">
+              <path id="w7-repoll-path" d="M 182 84 Q 210 102 238 84" fill="none" stroke="#aaf6d9" stroke-width="1.6" marker-end="url(#w7-arw-mint)"/>
+              <text x="210" y="114" text-anchor="middle" fill="#aaf6d9" font-size="9.5" class="t-mono">重新 poll</text>
+            </g>
+
+            <!-- Right-Down Arc: waker.clone() -> Timer (naked text over clean dark mask) -->
+            <g id="w7-arc-clone">
+              <path d="M 342 126 C 350 176 340 228 316 244" fill="none" stroke="#aaf6d9" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#w7-arw-mint)" class="svg-flow"/>
+              <rect x="294" y="160" width="106" height="18" fill="#202226"/>
+              <text x="347" y="173" text-anchor="middle" fill="#aaf6d9" font-size="10" class="t-serif">递交 Waker 克隆</text>
+            </g>
+
+            <!-- Left-Up Arc: waker.wake() -> Executor (zero emoji, clean editorial cutout) -->
+            <g id="w7-arc-wake" opacity="0">
+              <path id="w7-wake-path" d="M 104 244 C 68 228 62 178 72 128" fill="none" stroke="#aaf6d9" stroke-width="1.7" marker-end="url(#w7-arw-mint)"/>
+              <rect x="18" y="160" width="96" height="18" fill="#202226"/>
+              <text x="66" y="173" text-anchor="middle" fill="#aaf6d9" font-size="10.5" font-weight="700" class="t-mono">waker.wake()</text>
+            </g>
+          </svg>
+        </div>
       </div>
     </div>
   </div>
@@ -895,8 +1487,152 @@
 
 <section class="didact-prose">
 <h2 id="pin为什么协程不许搬家">Pin：为什么协程不许搬家？</h2>
-<p>状态机的字段里可能藏着<strong>自引用</strong>：<code>&amp;mut</code> 局部变量被存进协程后，它指向的就是协程自己内部的另一块字段。如果这个结构体被 move 走，指针不会跟着更新——悬垂。<code>Pin&lt;&amp;mut T&gt;</code> 向编译器承诺：<strong>这个协程的内存位置从此固定</strong>。</p>
-<p><code>Waker</code> 负责&quot;什么时候醒&quot;，<code>Pin</code> 负责&quot;醒过来时家里的东西还在原位&quot;。二者合起来，无栈协程才真正安全。</p>
+<p>状态机把跨 <code>.await</code> 存活的局部变量全部收进结构体后，就会出现一个棘手的问题：<strong>自引用（Self-Reference）</strong>。我们拆开内存看看，为什么协程一旦开始运行就不能再 <code>move</code>：</p>
+</section>
+
+<section class="didact-wave" data-wave-id="wave-pin" data-wave-type="code" data-split="true" data-split-ratio="compact-code">
+  <div class="didact-sticker-col">
+    <div class="didact-sticker">
+      <div class="didact-split" data-split-root="wave-pin">
+        <div class="split-mobile-bar">
+          <button type="button" class="split-tab is-active" data-mode="both">分屏</button>
+          <button type="button" class="split-tab" data-mode="code">代码</button>
+          <button type="button" class="split-tab" data-mode="viz">图解</button>
+        </div>
+        <div class="didact-split-code">
+          <div class="cs-stage">
+            <div class="cs-title"></div>
+            <div class="cs-toolbar">
+              <span class="cs-step-pill">1 / 3</span>
+              <button type="button" class="cs-copy-btn" aria-label="Copy code">Copy</button>
+            </div>
+            <div class="cs-viewport">
+              <pre class="cs-pre"></pre>
+            </div>
+          </div>
+        </div>
+        <div class="didact-split-sep"></div>
+        <div class="didact-split-viz">
+          <div class="viz-header">
+            <span class="viz-label">图 05 · 自引用与 Pin 锚定</span>
+            <span class="viz-badge" id="wpin-badge" data-tone="mint">0x1000 · valid</span>
+          </div>
+          <div class="viz-canvas">
+            <svg class="viz-svg" viewBox="0 0 420 242" aria-label="协程自引用移动导致悬垂指针与 Pin 锚定内存图">
+              <defs>
+                <marker id="wpin-arw-mint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
+                </marker>
+                <marker id="wpin-arw-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e6786e"/>
+                </marker>
+                <marker id="wpin-arw-dim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="rgba(223,221,217,0.45)"/>
+                </marker>
+                <pattern id="wpin-hatch-coral" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(230,120,110,0.20)" stroke-width="1"/>
+                </pattern>
+                <pattern id="wpin-hatch-dim" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(223,221,217,0.07)" stroke-width="1"/>
+                </pattern>
+              </defs>
+
+              <!-- Memory Address Headers -->
+              <text x="108" y="24" text-anchor="middle" fill="#DFDDD9" font-size="11.5" font-weight="700" class="t-mono">0x1000</text>
+              <text x="108" y="39" text-anchor="middle" fill="rgba(223,221,217,0.42)" font-size="10" class="t-serif">原始地址</text>
+
+              <text x="322" y="24" text-anchor="middle" fill="rgba(223,221,217,0.62)" font-size="11.5" font-weight="700" class="t-mono">0x2000</text>
+              <text x="322" y="39" text-anchor="middle" fill="rgba(223,221,217,0.38)" font-size="10" class="t-serif">move 目标地址</text>
+
+              <!-- Slot 0x1000 Freed Ghost (delicate vermilion crosshatch) -->
+              <g id="wpin-old-ghost" opacity="0.12">
+                <rect x="32" y="50" width="152" height="114" rx="2" fill="url(#wpin-hatch-coral)" stroke="rgba(230,120,110,0.52)" stroke-width="1.1" stroke-dasharray="4 3"/>
+                <rect x="52" y="88" width="112" height="36" fill="#202226"/>
+                <text x="108" y="104" text-anchor="middle" fill="#e6786e" font-size="11" class="t-serif">已失效内存</text>
+                <text x="108" y="119" text-anchor="middle" fill="rgba(230,120,110,0.68)" font-size="9.5" class="t-mono">0x1000 (moved)</text>
+              </g>
+
+              <!-- Slot 0x2000 Empty Destination -->
+              <g id="wpin-new-slot" opacity="0.55">
+                <rect x="246" y="50" width="152" height="114" rx="2" fill="url(#wpin-hatch-dim)" stroke="rgba(223,221,217,0.20)" stroke-width="1" stroke-dasharray="3 3"/>
+                <text x="322" y="111" text-anchor="middle" fill="rgba(223,221,217,0.32)" font-size="10.5" font-style="italic" class="t-serif">空闲区域</text>
+              </g>
+
+              <!-- Move Direction Hairline (Step 1) -->
+              <g id="wpin-move-hint" opacity="0">
+                <line x1="192" y1="98" x2="236" y2="98" stroke="rgba(223,221,217,0.52)" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#wpin-arw-dim)"/>
+                <text x="214" y="89" text-anchor="middle" fill="rgba(223,221,217,0.62)" font-size="9.5" class="t-mono">memcpy</text>
+              </g>
+
+              <!-- Blocked Move Barrier (Step 2: Pin) -->
+              <g id="wpin-block-group" opacity="0">
+                <line x1="190" y1="106" x2="217" y2="106" stroke="rgba(230,120,110,0.58)" stroke-width="1.2" stroke-dasharray="3 3"/>
+                <line x1="221" y1="88" x2="221" y2="124" stroke="#e6786e" stroke-width="1.8"/>
+                <text x="221" y="140" text-anchor="middle" fill="#e6786e" font-size="10" class="t-serif">禁止搬家</text>
+                <text x="221" y="153" text-anchor="middle" fill="rgba(230,120,110,0.68)" font-size="8.5" class="t-mono">!Unpin</text>
+              </g>
+
+              <!-- Movable Tabular Coroutine Struct (rx=2, crisp hairlines) -->
+              <g id="wpin-struct" transform="translate(0, 0)">
+                <rect id="wpin-struct-box" x="32" y="50" width="152" height="114" rx="2" fill="#202226" stroke="#aaf6d9" stroke-width="1.5"/>
+                <line x1="32" y1="78" x2="184" y2="78" stroke="rgba(223,221,217,0.18)" stroke-width="1"/>
+                <line x1="32" y1="121" x2="184" y2="121" stroke="rgba(223,221,217,0.14)" stroke-width="1"/>
+                <text x="44" y="68" fill="#DFDDD9" font-size="11" font-weight="700" class="t-mono">ReadBufFuture</text>
+
+                <!-- Row 1: buf -->
+                <text x="46" y="104" fill="rgba(223,221,217,0.52)" font-size="10.5" class="t-mono">buf</text>
+                <text x="172" y="104" text-anchor="end" fill="#aaf6d9" font-size="10.5" class="t-mono">[1, 2, 3, 4]</text>
+                <circle cx="32" cy="100" r="2.6" fill="#aaf6d9"/>
+
+                <!-- Row 2: ptr -->
+                <text x="46" y="146" fill="rgba(223,221,217,0.52)" font-size="10.5" class="t-mono">ptr</text>
+                <text id="wpin-ptr-val" x="172" y="146" text-anchor="end" fill="#aaf6d9" font-size="10.5" font-weight="700" class="t-mono">0x1000</text>
+                <circle id="wpin-ptr-dot" cx="32" cy="142" r="2.6" fill="#aaf6d9"/>
+              </g>
+
+              <!-- Minimal Geometric Pin Anchor Mark (Step 2, no bubbly pill) -->
+              <g id="wpin-lock-badge" opacity="0">
+                <rect x="136" y="41" width="52" height="17" fill="#202226"/>
+                <line x1="143" y1="45" x2="143" y2="55" stroke="#aaf6d9" stroke-width="1.3"/>
+                <circle cx="143" cy="44" r="2.4" fill="none" stroke="#aaf6d9" stroke-width="1.2"/>
+                <text x="151" y="53" fill="#aaf6d9" font-size="10" font-weight="700" class="t-mono">Pin</text>
+              </g>
+
+              <!-- Dynamic Self-Ref Pointer Arc -->
+              <path id="wpin-arrow" d="M 30 142 C 6 142 6 100 28 100" fill="none" stroke="#aaf6d9" stroke-width="1.6" marker-end="url(#wpin-arw-mint)"/>
+
+              <!-- Bottom Editorial Footnote Rule -->
+              <line x1="20" y1="198" x2="404" y2="198" stroke="rgba(223,221,217,0.10)" stroke-width="1"/>
+
+              <!-- Dangling Editorial Caption (Step 1, naked serif text, no box/emoji) -->
+              <g id="wpin-danger-pill" opacity="0">
+                <g class="svg-pulse">
+                  <text x="212" y="220" text-anchor="middle" fill="#e6786e" font-size="11.5" font-weight="700" class="t-serif">悬垂指针：moved.ptr 仍指回已失效的 <tspan class="t-mono">0x1000</tspan></text>
+                </g>
+              </g>
+
+              <!-- Safe Editorial Caption (Steps 0 & 2, naked serif text) -->
+              <g id="wpin-safe-pill" opacity="1">
+                <text id="wpin-safe-txt" x="212" y="220" text-anchor="middle" fill="rgba(223,221,217,0.72)" font-size="11.5" class="t-serif">ptr 指向同一结构体内的 buf，内存地址保持一致。</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="didact-scroller">
+    <div class="didact-step" data-step-index="0"><div class="didact-step-rail" title="Jump to step 1"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="自引用结构体">跨 <code>.await</code> 借用形成自引用</h3>
+<p>当局部变量 <code>buf</code> 与指向它的引用 <code>ptr</code> 同时跨过 <code>.await</code>，两者会被一起塞进协程结构体里——<code>ptr</code> 指向的正是结构体内部另一块字段的地址（<code>0x1000</code>）。</p></div></div>
+    <div class="didact-step" data-step-index="1"><div class="didact-step-rail" title="Jump to step 2"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="move-导致悬垂">如果允许 <code>move</code>：指针立刻悬垂</h3>
+<p>Rust 的 <code>move</code> 本质是按字节浅拷贝（<code>memcpy</code>）到新地址 <code>0x2000</code>。编译器不会自动改写内部指针的值——<code>moved.ptr</code> 依然保存着旧地址 <code>0x1000</code>，瞬间变成指向无效内存的<strong>悬垂指针</strong>。</p></div></div>
+    <div class="didact-step" data-step-index="2"><div class="didact-step-rail" title="Jump to step 3"></div><div class="didact-step-bar"></div><div class="didact-step-body"><h3 id="pin-锁死地址"><code>Pin&lt;&amp;mut Self&gt;</code>：承诺永不搬家</h3>
+<p>这就是 <code>Future::poll</code> 要求 <code>self: Pin&lt;&amp;mut Self&gt;</code> 的原因：向编译器保证这个协程对象一旦开始被 poll，内存位置就此铆死在原地。</p>
+<p><code>Waker</code> 负责&quot;什么时候醒&quot;，<code>Pin</code> 负责&quot;醒过来时家里的东西还在原位&quot;。二者合起来，无栈协程才真正安全。</p></div></div>
+  </div>
+</section>
+
+<section class="didact-prose">
 <h2 id="收尾完整的心智模型">收尾：完整的心智模型</h2>
 </section>
 
@@ -935,7 +1671,7 @@
     </div>
   </div>
 
-  <script id="didact-data" type="application/json">{"waves": {"wave-1": {"steps": [{"rawLines": ["async fn page() -> u32 {", "    let user = fetch_user().await;   // 挂起点 1", "    let order = fetch_order().await; // 挂起点 2", "    user + order", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>   <span class=\"tok-comment\">// 挂起点 1<\/span>", "    <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span> <span class=\"tok-comment\">// 挂起点 2<\/span>", "    user <span class=\"tok-accent\">+<\/span> order", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": ""}, {"rawLines": ["fn page() -> impl Future<Output = u32> {", "    async move {", "        let user = fetch_user().await;", "        let order = fetch_order().await;", "        user + order", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> <span class=\"tok-accent\">impl<\/span> Future<span class=\"tok-accent\">&lt;<\/span>Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">move<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "        <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "        user <span class=\"tok-accent\">+<\/span> order", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true, true, true], "title": ""}]}, "wave-3": {"steps": [{"rawLines": ["pub trait Future {", "    type Output;", "    fn poll(", "        self: Pin<&mut Self>,", "        cx: &mut Context<'_>,", "    ) -> Poll<Self::Output>;", "}"], "htmlLines": ["<span class=\"tok-accent\">pub<\/span> <span class=\"tok-accent\">trait<\/span> Future <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span>", "        <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span>", "        cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">&lt;<\/span>&#x27;_<span class=\"tok-accent\">&gt;,<\/span>", "    <span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span><span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">::<\/span>Output<span class=\"tok-accent\">&gt;;<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, true, false, false], "title": ""}, {"rawLines": ["pub enum Poll<T> {", "    Ready(T),", "    Pending,", "}"], "htmlLines": ["<span class=\"tok-accent\">pub<\/span> <span class=\"tok-accent\">enum<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>T<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "    Ready<span class=\"tok-accent\">(<\/span>T<span class=\"tok-accent\">),<\/span>", "    Pending<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true], "title": ""}, {"rawLines": ["// 执行器的主循环（极简版）", "fn block_on<F: Future>(mut fut: F) -> F::Output {", "    let mut fut = unsafe { Pin::new_unchecked(&mut fut) };", "    let waker = noop_waker();", "    let mut cx = Context::from_waker(&waker);", "    loop {", "        match fut.as_mut().poll(&mut cx) {", "            Poll::Ready(v) => return v,", "            Poll::Pending => continue,", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-comment\">// 执行器的主循环（极简版）<\/span>", "<span class=\"tok-accent\">fn<\/span> block_on<span class=\"tok-accent\">&lt;<\/span>F<span class=\"tok-accent\">:<\/span> Future<span class=\"tok-accent\">&gt;(<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">:<\/span> F<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> F<span class=\"tok-accent\">::<\/span>Output <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> fut <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">unsafe<\/span> <span class=\"tok-accent\">{<\/span> Pin<span class=\"tok-accent\">::<\/span>new_unchecked<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">};<\/span>", "    <span class=\"tok-accent\">let<\/span> waker <span class=\"tok-accent\">=<\/span> noop_waker<span class=\"tok-accent\">();<\/span>", "    <span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> cx <span class=\"tok-accent\">=<\/span> Context<span class=\"tok-accent\">::<\/span>from_waker<span class=\"tok-accent\">(&amp;<\/span>waker<span class=\"tok-accent\">);<\/span>", "    <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">match<\/span> fut<span class=\"tok-accent\">.<\/span>as_mut<span class=\"tok-accent\">().<\/span>poll<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "            Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> v<span class=\"tok-accent\">,<\/span>", "            Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">continue<\/span><span class=\"tok-accent\">,<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, false, true, true, false, false, true, false, false, false, false], "title": ""}]}, "wave-4": {"steps": [{"rawLines": ["enum PageFuture {", "    Start,", "    WaitUser { user_fut: FetchUser },", "    WaitOrder { user: u32, order_fut: FetchOrder },", "    Done,", "}"], "htmlLines": ["<span class=\"tok-accent\">enum<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    Start<span class=\"tok-accent\">,<\/span>", "    WaitUser <span class=\"tok-accent\">{<\/span> user_fut<span class=\"tok-accent\">:<\/span> FetchUser <span class=\"tok-accent\">},<\/span>", "    WaitOrder <span class=\"tok-accent\">{<\/span> user<span class=\"tok-accent\">:<\/span> u32<span class=\"tok-accent\">,<\/span> order_fut<span class=\"tok-accent\">:<\/span> FetchOrder <span class=\"tok-accent\">},<\/span>", "    Done<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, false, true, true, false, false], "title": "page().didact.rs"}, {"rawLines": ["impl Future for PageFuture {", "    type Output = u32;", "    fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<u32> {", "        // 简化：忽略 Pin 的投影细节", "        let this = unsafe { self.get_unchecked_mut() };", "        loop {", "            match *this {", "                Start => { /* 调 fetch_user，存入 WaitUser */ }", "                WaitUser { .. } => { /* poll 子协程 */ }", "                WaitOrder { .. } => { /* poll 子协程 */ }", "                Done => unreachable!(),", "            }", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">impl<\/span> Future <span class=\"tok-accent\">for<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-comment\">// 简化：忽略 Pin 的投影细节<\/span>", "        <span class=\"tok-accent\">let<\/span> this <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">unsafe<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>get_unchecked_mut<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">};<\/span>", "        <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "            <span class=\"tok-accent\">match<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">{<\/span>", "                Start <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* 调 fetch_user，存入 WaitUser */<\/span> <span class=\"tok-accent\">}<\/span>", "                WaitUser <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* poll 子协程 */<\/span> <span class=\"tok-accent\">}<\/span>", "                WaitOrder <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* poll 子协程 */<\/span> <span class=\"tok-accent\">}<\/span>", "                Done <span class=\"tok-accent\">=&gt;<\/span> unreachable<span class=\"tok-accent\">!(),<\/span>", "            <span class=\"tok-accent\">}<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, false, true, true, false, false, true, true, false, false, false, false, false, false], "title": ""}, {"rawLines": ["match this {", "    Start => {", "        let user_fut = fetch_user();", "        *this = WaitUser { user_fut };", "    }", "    WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {", "        Poll::Ready(user) => *this = WaitOrder { .. },", "        Poll::Pending => return Poll::Pending,", "    },", "    _ => {}", "}"], "htmlLines": ["<span class=\"tok-accent\">match<\/span> this <span class=\"tok-accent\">{<\/span>", "    Start <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">let<\/span> user_fut <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">();<\/span>", "        <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">};<\/span>", "    <span class=\"tok-accent\">}<\/span>", "    WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>user_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>user<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> WaitOrder <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">},<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">},<\/span>", "    _ <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, false, true, false, true, false, true, false, false, false], "title": ""}, {"rawLines": ["WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {", "    Poll::Pending => return Poll::Pending, // ← 挂起！", "    Poll::Ready(user) => { /* 进入 WaitOrder */ }", "},"], "htmlLines": ["WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>user_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span> <span class=\"tok-comment\">// ← 挂起！<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>user<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* 进入 WaitOrder */<\/span> <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">},<\/span>"], "focused": [true, true, true, false], "title": ""}, {"rawLines": ["WaitOrder { user, order_fut } => match", "    Pin::new(order_fut).poll(cx) {", "    Poll::Ready(order) => { *this = Done; }", "    Poll::Pending => return Poll::Pending,", "},"], "htmlLines": ["WaitOrder <span class=\"tok-accent\">{<\/span> user<span class=\"tok-accent\">,<\/span> order_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span>", "    Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>order_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>order<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> Done<span class=\"tok-accent\">;<\/span> <span class=\"tok-accent\">}<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">},<\/span>"], "focused": [true, true, true, false, false], "title": ""}, {"rawLines": ["// 手写版本，行为等价于 async fn page()", "let mut state = PageFuture::Start;", "loop {", "    match poll(&mut state) {", "        Poll::Ready(v) => return v,", "        Poll::Pending => continue,", "    }", "}"], "htmlLines": ["<span class=\"tok-comment\">// 手写版本，行为等价于 async fn page()<\/span>", "<span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> state <span class=\"tok-accent\">=<\/span> PageFuture<span class=\"tok-accent\">::<\/span>Start<span class=\"tok-accent\">;<\/span>", "<span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">match<\/span> poll<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> state<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> v<span class=\"tok-accent\">,<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">continue<\/span><span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, false, true, true, false, true, false], "title": ""}]}, "wave-5": {"steps": [{"rawLines": ["#[derive(Debug)]", "enum Phase { Fetching, Parsing, Done }", "", "struct PageFuture {", "    phase: Phase,", "}"], "htmlLines": ["<span class=\"tok-accent\">#[<\/span>derive<span class=\"tok-accent\">(<\/span>Debug<span class=\"tok-accent\">)]<\/span>", "<span class=\"tok-accent\">enum<\/span> Phase <span class=\"tok-accent\">{<\/span> Fetching<span class=\"tok-accent\">,<\/span> Parsing<span class=\"tok-accent\">,<\/span> Done <span class=\"tok-accent\">}<\/span>", " ", "<span class=\"tok-accent\">struct<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    phase<span class=\"tok-accent\">:<\/span> Phase<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, false, false], "title": ""}, {"rawLines": ["async fn run() -> u32 {", "    phase_advance().await; // 模拟一次 Pending", "    let v = 1;", "    v", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> run<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    phase_advance<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span> <span class=\"tok-comment\">// 模拟一次 Pending<\/span>", "    <span class=\"tok-accent\">let<\/span> v <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">1<\/span><span class=\"tok-accent\">;<\/span>", "    v", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, true], "title": ""}, {"rawLines": ["impl Future for PageFuture {", "    type Output = u32;", "    fn poll(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<u32> {", "        match self.phase {", "            Phase::Fetching => {", "                self.phase = Phase::Parsing;", "                Poll::Pending          // ← 挂起点", "            }", "            Phase::Parsing => Poll::Ready(1),", "            Phase::Done => unreachable!(),", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">impl<\/span> Future <span class=\"tok-accent\">for<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> _cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">match<\/span> <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>phase <span class=\"tok-accent\">{<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Fetching <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "                <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>phase <span class=\"tok-accent\">=<\/span> Phase<span class=\"tok-accent\">::<\/span>Parsing<span class=\"tok-accent\">;<\/span>", "                Poll<span class=\"tok-accent\">::<\/span>Pending          <span class=\"tok-comment\">// ← 挂起点<\/span>", "            <span class=\"tok-accent\">}<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Parsing <span class=\"tok-accent\">=&gt;<\/span> Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">1<\/span><span class=\"tok-accent\">),<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Done <span class=\"tok-accent\">=&gt;<\/span> unreachable<span class=\"tok-accent\">!(),<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, true, true, false, true, true, false, true, true, true, true, false], "title": ""}, {"rawLines": ["// 真实运行的输出：", "// poll 1 -> Pending, phase after = Parsing", "// poll 2 -> Ready(1),  phase after = Parsing"], "htmlLines": ["<span class=\"tok-comment\">// 真实运行的输出：<\/span>", "<span class=\"tok-comment\">// poll 1 -&gt; Pending, phase after = Parsing<\/span>", "<span class=\"tok-comment\">// poll 2 -&gt; Ready(1),  phase after = Parsing<\/span>"], "focused": [true, true, true], "title": ""}]}, "wave-6": {"steps": [{"rawLines": ["let user = fetch_user().await;"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>"], "focused": [true], "title": ""}, {"rawLines": ["let user = loop {", "    match Pin::new(&mut fut).poll(cx) {", "        Poll::Ready(v) => break v,", "        Poll::Pending => return Poll::Pending,", "    }", "};"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">break<\/span> v<span class=\"tok-accent\">,<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">};<\/span>"], "focused": [true, true, true, true, true, true], "title": ""}, {"rawLines": ["let x = some_async_fn().await;"], "htmlLines": ["<span class=\"tok-accent tok-dim\">let<\/span><span class=\"tok-dim\"> <\/span><span class=\"tok-dim\">x<\/span><span class=\"tok-dim\"> <\/span><span class=\"tok-accent tok-dim\">=<\/span><span class=\"tok-dim\"> <\/span>some_async_fn<span class=\"tok-accent tok-dim\">().<\/span><span class=\"tok-accent tok-dim\">await<\/span><span class=\"tok-accent tok-dim\">;<\/span>"], "focused": [true], "title": ""}, {"rawLines": ["// 手写协程大小（真实测量）：", "// ready()  -> 1 字节   （无挂起点、无局部变量）", "// page()   -> 24 字节  （2 个挂起点 + 跨越变量）", "// handler()-> 24 字节  （内嵌 page()，仍只 24 字节！）"], "htmlLines": ["<span class=\"tok-comment\">// 手写协程大小（真实测量）：<\/span>", "<span class=\"tok-comment\">// ready()  -&gt; 1 字节   （无挂起点、无局部变量）<\/span>", "<span class=\"tok-comment\">// page()   -&gt; 24 字节  （2 个挂起点 + 跨越变量）<\/span>", "<span class=\"tok-comment\">// handler()-&gt; 24 字节  （内嵌 page()，仍只 24 字节！）<\/span>"], "focused": [true, true, true, true], "title": ""}]}, "wave-8": {"steps": [{"rawLines": ["async fn page() -> u32 {", "    let user = fetch_user().await;", "    let order = fetch_order().await;", "    user + order", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "    user <span class=\"tok-accent\">+<\/span> order", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": ""}, {"rawLines": ["// 一句话总结：", "// async fn  =  编译器生成的 enum 状态机", "// .await    =  poll 一次；Pending 则整条链路", "//              一路 return 回执行器", "// 挂起      =  零栈帧的普通函数返回", "// 恢复      =  执行器再次 poll，match 跳回断点"], "htmlLines": ["<span class=\"tok-comment\">// 一句话总结：<\/span>", "<span class=\"tok-comment\">// async fn  =  编译器生成的 enum 状态机<\/span>", "<span class=\"tok-comment\">// .await    =  poll 一次；Pending 则整条链路<\/span>", "<span class=\"tok-comment\">//              一路 return 回执行器<\/span>", "<span class=\"tok-comment\">// 挂起      =  零栈帧的普通函数返回<\/span>", "<span class=\"tok-comment\">// 恢复      =  执行器再次 poll，match 跳回断点<\/span>"], "focused": [true, true, true, true, true, true], "title": ""}]}}}</script>
+  <script id="didact-data" type="application/json">{"waves": {"wave-1": {"steps": [{"rawLines": ["async fn page() -> u32 {", "    let user = fetch_user().await;   // 挂起点 1", "    let order = fetch_order().await; // 挂起点 2", "    user + order", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>   <span class=\"tok-comment\">// 挂起点 1<\/span>", "    <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span> <span class=\"tok-comment\">// 挂起点 2<\/span>", "    user <span class=\"tok-accent\">+<\/span> order", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": ""}, {"rawLines": ["fn page() -> impl Future<Output = u32> {", "    async move {", "        let user = fetch_user().await;", "        let order = fetch_order().await;", "        user + order", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> <span class=\"tok-accent\">impl<\/span> Future<span class=\"tok-accent\">&lt;<\/span>Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">move<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "        <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "        user <span class=\"tok-accent\">+<\/span> order", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true, true, true], "title": ""}]}, "wave-3": {"steps": [{"rawLines": ["pub trait Future {", "    type Output;", "    fn poll(", "        self: Pin<&mut Self>,", "        cx: &mut Context<'_>,", "    ) -> Poll<Self::Output>;", "}"], "htmlLines": ["<span class=\"tok-accent\">pub<\/span> <span class=\"tok-accent\">trait<\/span> Future <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span>", "        <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span>", "        cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">&lt;<\/span>&#x27;_<span class=\"tok-accent\">&gt;,<\/span>", "    <span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span><span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">::<\/span>Output<span class=\"tok-accent\">&gt;;<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, true, false, false], "title": ""}, {"rawLines": ["pub enum Poll<T> {", "    Ready(T),", "    Pending,", "}"], "htmlLines": ["<span class=\"tok-accent\">pub<\/span> <span class=\"tok-accent\">enum<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>T<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "    Ready<span class=\"tok-accent\">(<\/span>T<span class=\"tok-accent\">),<\/span>", "    Pending<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true], "title": ""}, {"rawLines": ["// 执行器的主循环（极简版）", "fn block_on<F: Future>(mut fut: F) -> F::Output {", "    let mut fut = unsafe { Pin::new_unchecked(&mut fut) };", "    let waker = noop_waker();", "    let mut cx = Context::from_waker(&waker);", "    loop {", "        match fut.as_mut().poll(&mut cx) {", "            Poll::Ready(v) => return v,", "            Poll::Pending => continue,", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-comment\">// 执行器的主循环（极简版）<\/span>", "<span class=\"tok-accent\">fn<\/span> block_on<span class=\"tok-accent\">&lt;<\/span>F<span class=\"tok-accent\">:<\/span> Future<span class=\"tok-accent\">&gt;(<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">:<\/span> F<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> F<span class=\"tok-accent\">::<\/span>Output <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> fut <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">unsafe<\/span> <span class=\"tok-accent\">{<\/span> Pin<span class=\"tok-accent\">::<\/span>new_unchecked<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">};<\/span>", "    <span class=\"tok-accent\">let<\/span> waker <span class=\"tok-accent\">=<\/span> noop_waker<span class=\"tok-accent\">();<\/span>", "    <span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> cx <span class=\"tok-accent\">=<\/span> Context<span class=\"tok-accent\">::<\/span>from_waker<span class=\"tok-accent\">(&amp;<\/span>waker<span class=\"tok-accent\">);<\/span>", "    <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">match<\/span> fut<span class=\"tok-accent\">.<\/span>as_mut<span class=\"tok-accent\">().<\/span>poll<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "            Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> v<span class=\"tok-accent\">,<\/span>", "            Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">continue<\/span><span class=\"tok-accent\">,<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, false, true, true, false, false, true, false, false, false, false], "title": ""}]}, "wave-4": {"steps": [{"rawLines": ["enum PageFuture {", "    Start,", "    WaitUser { user_fut: FetchUser },", "    WaitOrder { user: u32, order_fut: FetchOrder },", "    Done,", "}"], "htmlLines": ["<span class=\"tok-accent\">enum<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    Start<span class=\"tok-accent\">,<\/span>", "    WaitUser <span class=\"tok-accent\">{<\/span> user_fut<span class=\"tok-accent\">:<\/span> FetchUser <span class=\"tok-accent\">},<\/span>", "    WaitOrder <span class=\"tok-accent\">{<\/span> user<span class=\"tok-accent\">:<\/span> u32<span class=\"tok-accent\">,<\/span> order_fut<span class=\"tok-accent\">:<\/span> FetchOrder <span class=\"tok-accent\">},<\/span>", "    Done<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, false, true, true, false, false], "title": "page().didact.rs"}, {"rawLines": ["impl Future for PageFuture {", "    type Output = u32;", "    fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<u32> {", "        // 简化：忽略 Pin 的投影细节", "        let this = unsafe { self.get_unchecked_mut() };", "        loop {", "            match *this {", "                Start => { /* 调 fetch_user，存入 WaitUser */ }", "                WaitUser { .. } => { /* poll 子协程 */ }", "                WaitOrder { .. } => { /* poll 子协程 */ }", "                Done => unreachable!(),", "            }", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">impl<\/span> Future <span class=\"tok-accent\">for<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-comment\">// 简化：忽略 Pin 的投影细节<\/span>", "        <span class=\"tok-accent\">let<\/span> this <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">unsafe<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>get_unchecked_mut<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">};<\/span>", "        <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "            <span class=\"tok-accent\">match<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">{<\/span>", "                Start <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* 调 fetch_user，存入 WaitUser */<\/span> <span class=\"tok-accent\">}<\/span>", "                WaitUser <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* poll 子协程 */<\/span> <span class=\"tok-accent\">}<\/span>", "                WaitOrder <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* poll 子协程 */<\/span> <span class=\"tok-accent\">}<\/span>", "                Done <span class=\"tok-accent\">=&gt;<\/span> unreachable<span class=\"tok-accent\">!(),<\/span>", "            <span class=\"tok-accent\">}<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, false, true, true, false, false, true, true, false, false, false, false, false, false], "title": ""}, {"rawLines": ["match this {", "    Start => {", "        let user_fut = fetch_user();", "        *this = WaitUser { user_fut };", "    }", "    WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {", "        Poll::Ready(user) => *this = WaitOrder { .. },", "        Poll::Pending => return Poll::Pending,", "    },", "    _ => {}", "}"], "htmlLines": ["<span class=\"tok-accent\">match<\/span> this <span class=\"tok-accent\">{<\/span>", "    Start <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">let<\/span> user_fut <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">();<\/span>", "        <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">};<\/span>", "    <span class=\"tok-accent\">}<\/span>", "    WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>user_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>user<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> WaitOrder <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">..<\/span> <span class=\"tok-accent\">},<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">},<\/span>", "    _ <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, false, true, false, true, false, true, false, false, false], "title": ""}, {"rawLines": ["WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {", "    Poll::Pending => return Poll::Pending, // ← 挂起！", "    Poll::Ready(user) => { /* 进入 WaitOrder */ }", "},"], "htmlLines": ["WaitUser <span class=\"tok-accent\">{<\/span> user_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>user_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span> <span class=\"tok-comment\">// ← 挂起！<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>user<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-comment\">/* 进入 WaitOrder */<\/span> <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">},<\/span>"], "focused": [true, true, true, false], "title": ""}, {"rawLines": ["WaitOrder { user, order_fut } => match", "    Pin::new(order_fut).poll(cx) {", "    Poll::Ready(order) => { *this = Done; }", "    Poll::Pending => return Poll::Pending,", "},"], "htmlLines": ["WaitOrder <span class=\"tok-accent\">{<\/span> user<span class=\"tok-accent\">,<\/span> order_fut <span class=\"tok-accent\">}<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">match<\/span>", "    Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(<\/span>order_fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>order<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span> <span class=\"tok-accent\">*<\/span>this <span class=\"tok-accent\">=<\/span> Done<span class=\"tok-accent\">;<\/span> <span class=\"tok-accent\">}<\/span>", "    Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">},<\/span>"], "focused": [true, true, true, false, false], "title": ""}, {"rawLines": ["// 手写版本，行为等价于 async fn page()", "let mut state = PageFuture::Start;", "loop {", "    match poll(&mut state) {", "        Poll::Ready(v) => return v,", "        Poll::Pending => continue,", "    }", "}"], "htmlLines": ["<span class=\"tok-comment\">// 手写版本，行为等价于 async fn page()<\/span>", "<span class=\"tok-accent\">let<\/span> <span class=\"tok-accent\">mut<\/span> state <span class=\"tok-accent\">=<\/span> PageFuture<span class=\"tok-accent\">::<\/span>Start<span class=\"tok-accent\">;<\/span>", "<span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">match<\/span> poll<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> state<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> v<span class=\"tok-accent\">,<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">continue<\/span><span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, false, true, true, false, true, false], "title": ""}]}, "wave-5": {"steps": [{"rawLines": ["#[derive(Debug)]", "enum Phase { Fetching, Parsing, Done }", "", "struct PageFuture {", "    phase: Phase,", "}"], "htmlLines": ["<span class=\"tok-accent\">#[<\/span>derive<span class=\"tok-accent\">(<\/span>Debug<span class=\"tok-accent\">)]<\/span>", "<span class=\"tok-accent\">enum<\/span> Phase <span class=\"tok-accent\">{<\/span> Fetching<span class=\"tok-accent\">,<\/span> Parsing<span class=\"tok-accent\">,<\/span> Done <span class=\"tok-accent\">}<\/span>", " ", "<span class=\"tok-accent\">struct<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    phase<span class=\"tok-accent\">:<\/span> Phase<span class=\"tok-accent\">,<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, false, false], "title": ""}, {"rawLines": ["async fn run() -> u32 {", "    phase_advance().await; // 模拟一次 Pending", "    let v = 1;", "    v", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> run<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    phase_advance<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span> <span class=\"tok-comment\">// 模拟一次 Pending<\/span>", "    <span class=\"tok-accent\">let<\/span> v <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">1<\/span><span class=\"tok-accent\">;<\/span>", "    v", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, false, true], "title": ""}, {"rawLines": ["impl Future for PageFuture {", "    type Output = u32;", "    fn poll(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<u32> {", "        match self.phase {", "            Phase::Fetching => {", "                self.phase = Phase::Parsing;", "                Poll::Pending          // ← 挂起点", "            }", "            Phase::Parsing => Poll::Ready(1),", "            Phase::Done => unreachable!(),", "        }", "    }", "}"], "htmlLines": ["<span class=\"tok-accent\">impl<\/span> Future <span class=\"tok-accent\">for<\/span> PageFuture <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">type<\/span> Output <span class=\"tok-accent\">=<\/span> u32<span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> _cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span>u32<span class=\"tok-accent\">&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "        <span class=\"tok-accent\">match<\/span> <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>phase <span class=\"tok-accent\">{<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Fetching <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">{<\/span>", "                <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">.<\/span>phase <span class=\"tok-accent\">=<\/span> Phase<span class=\"tok-accent\">::<\/span>Parsing<span class=\"tok-accent\">;<\/span>", "                Poll<span class=\"tok-accent\">::<\/span>Pending          <span class=\"tok-comment\">// ← 挂起点<\/span>", "            <span class=\"tok-accent\">}<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Parsing <span class=\"tok-accent\">=&gt;<\/span> Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span><span class=\"tok-accent\">1<\/span><span class=\"tok-accent\">),<\/span>", "            Phase<span class=\"tok-accent\">::<\/span>Done <span class=\"tok-accent\">=&gt;<\/span> unreachable<span class=\"tok-accent\">!(),<\/span>", "        <span class=\"tok-accent\">}<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [false, true, true, true, false, true, true, false, true, true, true, true, false], "title": ""}, {"rawLines": ["// 真实运行的输出：", "// poll 1 -> Pending, phase after = Parsing", "// poll 2 -> Ready(1),  phase after = Parsing"], "htmlLines": ["<span class=\"tok-comment\">// 真实运行的输出：<\/span>", "<span class=\"tok-comment\">// poll 1 -&gt; Pending, phase after = Parsing<\/span>", "<span class=\"tok-comment\">// poll 2 -&gt; Ready(1),  phase after = Parsing<\/span>"], "focused": [true, true, true], "title": ""}]}, "wave-6": {"steps": [{"rawLines": ["let user = fetch_user().await;"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>"], "focused": [true], "title": ""}, {"rawLines": ["let user = loop {", "    match Pin::new(&mut fut).poll(cx) {", "        Poll::Ready(v) => break v,", "        Poll::Pending => return Poll::Pending,", "    }", "};"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">loop<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">match<\/span> Pin<span class=\"tok-accent\">::<\/span>new<span class=\"tok-accent\">(&amp;<\/span><span class=\"tok-accent\">mut<\/span> fut<span class=\"tok-accent\">).<\/span>poll<span class=\"tok-accent\">(<\/span>cx<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">{<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Ready<span class=\"tok-accent\">(<\/span>v<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">break<\/span> v<span class=\"tok-accent\">,<\/span>", "        Poll<span class=\"tok-accent\">::<\/span>Pending <span class=\"tok-accent\">=&gt;<\/span> <span class=\"tok-accent\">return<\/span> Poll<span class=\"tok-accent\">::<\/span>Pending<span class=\"tok-accent\">,<\/span>", "    <span class=\"tok-accent\">}<\/span>", "<span class=\"tok-accent\">};<\/span>"], "focused": [true, true, true, true, true, true], "title": ""}, {"rawLines": ["let x = some_async_fn().await;"], "htmlLines": ["<span class=\"tok-accent tok-dim\">let<\/span><span class=\"tok-dim\"> <\/span><span class=\"tok-dim\">x<\/span><span class=\"tok-dim\"> <\/span><span class=\"tok-accent tok-dim\">=<\/span><span class=\"tok-dim\"> <\/span>some_async_fn<span class=\"tok-accent tok-dim\">().<\/span><span class=\"tok-accent tok-dim\">await<\/span><span class=\"tok-accent tok-dim\">;<\/span>"], "focused": [true], "title": ""}, {"rawLines": ["// 手写协程大小（真实测量）：", "// ready()  -> 1 字节   （无挂起点、无局部变量）", "// page()   -> 24 字节  （2 个挂起点 + 跨越变量）", "// handler()-> 24 字节  （内嵌 page()，仍只 24 字节！）"], "htmlLines": ["<span class=\"tok-comment\">// 手写协程大小（真实测量）：<\/span>", "<span class=\"tok-comment\">// ready()  -&gt; 1 字节   （无挂起点、无局部变量）<\/span>", "<span class=\"tok-comment\">// page()   -&gt; 24 字节  （2 个挂起点 + 跨越变量）<\/span>", "<span class=\"tok-comment\">// handler()-&gt; 24 字节  （内嵌 page()，仍只 24 字节！）<\/span>"], "focused": [true, true, true, true], "title": ""}]}, "wave-pin": {"steps": [{"rawLines": ["async fn read_buf() {", "    let buf = [1u8, 2, 3, 4];", "    let ptr = &buf[0];    // 指向自己内部！", "    io_wait(ptr).await;   // 一起存进状态机", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> read_buf<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> buf <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">[<\/span><span class=\"tok-accent\">1u8<\/span><span class=\"tok-accent\">,<\/span> <span class=\"tok-accent\">2<\/span><span class=\"tok-accent\">,<\/span> <span class=\"tok-accent\">3<\/span><span class=\"tok-accent\">,<\/span> <span class=\"tok-accent\">4<\/span><span class=\"tok-accent\">];<\/span>", "    <span class=\"tok-accent\">let<\/span> ptr <span class=\"tok-accent\">=<\/span> <span class=\"tok-accent\">&amp;<\/span>buf<span class=\"tok-accent\">[<\/span><span class=\"tok-accent\">0<\/span><span class=\"tok-accent\">];<\/span>    <span class=\"tok-comment\">// 指向自己内部！<\/span>", "    io_wait<span class=\"tok-accent\">(<\/span>ptr<span class=\"tok-accent\">).<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>   <span class=\"tok-comment\">// 一起存进状态机<\/span>", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": "self_ref.rs"}, {"rawLines": ["let fut = read_buf();  // 位于 0x1000", "let moved = fut;       // 按字节 move 到 0x2000！", "// moved.ptr 仍然指向旧地址 0x1000 —— 悬垂！"], "htmlLines": ["<span class=\"tok-accent\">let<\/span> fut <span class=\"tok-accent\">=<\/span> read_buf<span class=\"tok-accent\">();<\/span>  <span class=\"tok-comment\">// 位于 0x1000<\/span>", "<span class=\"tok-accent\">let<\/span> moved <span class=\"tok-accent\">=<\/span> fut<span class=\"tok-accent\">;<\/span>       <span class=\"tok-comment\">// 按字节 move 到 0x2000！<\/span>", "<span class=\"tok-comment\">// moved.ptr 仍然指向旧地址 0x1000 —— 悬垂！<\/span>"], "focused": [true, true, true], "title": "move_danger.rs"}, {"rawLines": ["fn poll(", "    self: Pin<&mut Self>, // 承诺：永不移动", "    cx: &mut Context<'_>,", ") -> Poll<Self::Output>"], "htmlLines": ["<span class=\"tok-accent\">fn<\/span> poll<span class=\"tok-accent\">(<\/span>", "    <span class=\"tok-accent\">self<\/span><span class=\"tok-accent\">:<\/span> Pin<span class=\"tok-accent\">&lt;&amp;<\/span><span class=\"tok-accent\">mut<\/span> <span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">&gt;,<\/span> <span class=\"tok-comment\">// 承诺：永不移动<\/span>", "    cx<span class=\"tok-accent\">:<\/span> <span class=\"tok-accent\">&amp;<\/span><span class=\"tok-accent\">mut<\/span> Context<span class=\"tok-accent\">&lt;<\/span>&#x27;_<span class=\"tok-accent\">&gt;,<\/span>", "<span class=\"tok-accent\">)<\/span> <span class=\"tok-accent\">-&gt;<\/span> Poll<span class=\"tok-accent\">&lt;<\/span><span class=\"tok-accent\">Self<\/span><span class=\"tok-accent\">::<\/span>Output<span class=\"tok-accent\">&gt;<\/span>"], "focused": [false, true, false, false], "title": "pin_contract.rs"}]}, "wave-8": {"steps": [{"rawLines": ["async fn page() -> u32 {", "    let user = fetch_user().await;", "    let order = fetch_order().await;", "    user + order", "}"], "htmlLines": ["<span class=\"tok-accent\">async<\/span> <span class=\"tok-accent\">fn<\/span> page<span class=\"tok-accent\">()<\/span> <span class=\"tok-accent\">-&gt;<\/span> u32 <span class=\"tok-accent\">{<\/span>", "    <span class=\"tok-accent\">let<\/span> user <span class=\"tok-accent\">=<\/span> fetch_user<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "    <span class=\"tok-accent\">let<\/span> order <span class=\"tok-accent\">=<\/span> fetch_order<span class=\"tok-accent\">().<\/span><span class=\"tok-accent\">await<\/span><span class=\"tok-accent\">;<\/span>", "    user <span class=\"tok-accent\">+<\/span> order", "<span class=\"tok-accent\">}<\/span>"], "focused": [true, true, true, true, true], "title": ""}, {"rawLines": ["// 一句话总结：", "// async fn  =  编译器生成的 enum 状态机", "// .await    =  poll 一次；Pending 则整条链路", "//              一路 return 回执行器", "// 挂起      =  零栈帧的普通函数返回", "// 恢复      =  执行器再次 poll，match 跳回断点"], "htmlLines": ["<span class=\"tok-comment\">// 一句话总结：<\/span>", "<span class=\"tok-comment\">// async fn  =  编译器生成的 enum 状态机<\/span>", "<span class=\"tok-comment\">// .await    =  poll 一次；Pending 则整条链路<\/span>", "<span class=\"tok-comment\">//              一路 return 回执行器<\/span>", "<span class=\"tok-comment\">// 挂起      =  零栈帧的普通函数返回<\/span>", "<span class=\"tok-comment\">// 恢复      =  执行器再次 poll，match 跳回断点<\/span>"], "focused": [true, true, true, true, true, true], "title": ""}]}}}</script>
   <script>
     (function () {
       "use strict";
@@ -1082,6 +1818,517 @@
         return { scale: scale, panY: panY };
       }
 
+      // --- Continuous Scroll-Driven SVG Visualization Engine ---
+      function parseHex(hex) {
+        const clean = hex.replace("#", "");
+        return [
+          parseInt(clean.slice(0, 2), 16),
+          parseInt(clean.slice(2, 4), 16),
+          parseInt(clean.slice(4, 6), 16),
+        ];
+      }
+
+      function mixHex(hexA, hexB, t) {
+        const k = clamp(t, 0, 1);
+        const a = parseHex(hexA);
+        const b = parseHex(hexB);
+        const r = Math.round(lerp(a[0], b[0], k));
+        const g = Math.round(lerp(a[1], b[1], k));
+        const bl = Math.round(lerp(a[2], b[2], k));
+        return "rgb(" + r + "," + g + "," + bl + ")";
+      }
+
+      function stepWeight(p, idx) {
+        return clamp(1 - Math.abs(p - idx), 0, 1);
+      }
+
+      function setBadge(el, text, tone) {
+        if (!el) return;
+        if (el._lastText !== text) {
+          el._lastText = text;
+          el.textContent = text;
+        }
+        if (el._lastTone !== tone) {
+          el._lastTone = tone;
+          el.setAttribute("data-tone", tone);
+        }
+      }
+
+      function setText(el, text) {
+        if (!el || el._lastText === text) return;
+        el._lastText = text;
+        el.textContent = text;
+      }
+
+      function setPathDraw(pathEl, progress) {
+        if (!pathEl || typeof pathEl.getTotalLength !== "function") return;
+        if (!pathEl._totalLen) {
+          pathEl._totalLen = pathEl.getTotalLength() || 100;
+        }
+        const len = pathEl._totalLen;
+        const t = clamp(progress, 0, 1);
+        pathEl.style.strokeDasharray = len.toFixed(1);
+        pathEl.style.strokeDashoffset = (len * (1 - t)).toFixed(1);
+      }
+
+      function styleStateNode(gEl, mode) {
+        if (!gEl) return;
+        const rect = gEl.querySelector("rect");
+        const txt = gEl.querySelector("text");
+        if (!rect || !txt) return;
+        if (mode === "mint") {
+          gEl.setAttribute("opacity", "1");
+          rect.setAttribute("fill", "#202226");
+          rect.setAttribute("stroke", "#aaf6d9");
+          rect.setAttribute("stroke-width", "1.6");
+          txt.setAttribute("fill", "#aaf6d9");
+        } else if (mode === "amber") {
+          gEl.setAttribute("opacity", "1");
+          rect.setAttribute("fill", "#202226");
+          rect.setAttribute("stroke", "#e4b86a");
+          rect.setAttribute("stroke-width", "1.6");
+          txt.setAttribute("fill", "#e4b86a");
+        } else if (mode === "soft-mint") {
+          gEl.setAttribute("opacity", "0.78");
+          rect.setAttribute("fill", "#202226");
+          rect.setAttribute("stroke", "rgba(223,221,217,0.42)");
+          rect.setAttribute("stroke-width", "1.2");
+          txt.setAttribute("fill", "#DFDDD9");
+        } else {
+          gEl.setAttribute("opacity", "0.28");
+          rect.setAttribute("fill", "#202226");
+          rect.setAttribute("stroke", "rgba(223,221,217,0.34)");
+          rect.setAttribute("stroke-width", "1.1");
+          txt.setAttribute("fill", "#DFDDD9");
+        }
+      }
+
+      function styleEdge(lineEl, mode) {
+        if (!lineEl) return;
+        if (mode === "mint") {
+          lineEl.setAttribute("opacity", "1");
+          lineEl.setAttribute("stroke", "#aaf6d9");
+          lineEl.setAttribute("stroke-width", "1.5");
+          lineEl.setAttribute("marker-end", "url(#w4-arw-mint)");
+        } else if (mode === "amber") {
+          lineEl.setAttribute("opacity", "1");
+          lineEl.setAttribute("stroke", "#e4b86a");
+          lineEl.setAttribute("stroke-width", "1.5");
+          lineEl.setAttribute("marker-end", "url(#w4-arw-amber)");
+        } else {
+          lineEl.setAttribute("opacity", "0.28");
+          lineEl.setAttribute("stroke", "rgba(223,221,217,0.42)");
+          lineEl.setAttribute("stroke-width", "1.2");
+          lineEl.setAttribute("marker-end", "url(#w4-arw-dim)");
+        }
+      }
+
+      const VIZ_FACTORIES = {
+        "wave-2": function (waveEl) {
+          const badge = waveEl.querySelector("#w2-badge");
+          const idleG = waveEl.querySelector("#w2-idle-group");
+          const pollG = waveEl.querySelector("#w2-poll-frame");
+          const popG = waveEl.querySelector("#w2-pop-group");
+          const spG = waveEl.querySelector("#w2-sp");
+          const linkG = waveEl.querySelector("#w2-link-group");
+          const linkPath = waveEl.querySelector("#w2-link-path");
+          const objBorder = waveEl.querySelector("#w2-obj-border");
+          const f2Bg = waveEl.querySelector("#w2-f2-bg");
+          const stateVal = waveEl.querySelector("#w2-state-val");
+          const userVal = waveEl.querySelector("#w2-user-val");
+          const childVal = waveEl.querySelector("#w2-child-val");
+          const caption = waveEl.querySelector("#w2-caption");
+
+          return function (p) {
+            const idleOp = 1 - phaseProgress(p, 0.04, 0.44);
+            const pollOp = phaseProgress(p, 0.10, 0.56);
+            const pollY = lerp(-14, 0, phaseProgress(p, 0.10, 0.62));
+            const spY = lerp(0, 72, phaseProgress(p, 0.10, 0.62));
+            const linkOp = phaseProgress(p, 0.30, 0.68);
+            const linkDraw = phaseProgress(p, 0.30, 0.78);
+            const popOp = phaseProgress(p, 0.52, 0.92);
+            const popY = lerp(-8, 0, popOp);
+
+            if (idleG) idleG.setAttribute("opacity", idleOp.toFixed(3));
+            if (pollG) {
+              pollG.setAttribute("opacity", pollOp.toFixed(3));
+              pollG.setAttribute("transform", "translate(0, " + pollY.toFixed(1) + ")");
+            }
+            if (spG) spG.setAttribute("transform", "translate(0, " + spY.toFixed(1) + ")");
+            if (linkG) linkG.setAttribute("opacity", linkOp.toFixed(3));
+            setPathDraw(linkPath, linkDraw);
+            if (popG) {
+              popG.setAttribute("opacity", popOp.toFixed(3));
+              popG.setAttribute("transform", "translate(0, " + popY.toFixed(1) + ")");
+            }
+            if (objBorder) {
+              objBorder.setAttribute("stroke", mixHex("#aaf6d9", "#DFDDD9", pollOp * 0.45));
+            }
+            if (p >= 0.5) {
+              setBadge(badge, "polling · 短暂压栈", "mint");
+              setText(stateVal, "WaitOrder");
+              setText(userVal, "7: u32");
+              setText(childVal, "FetchOrder");
+              setText(caption, "恢复时 poll() 短暂压栈读取 state，返回 Pending 即刻弹栈。");
+              if (f2Bg) f2Bg.setAttribute("fill", "rgba(170,246,217,0.045)");
+            } else {
+              setBadge(badge, "suspended · 栈已弹空", "amber");
+              setText(stateVal, "WaitUser");
+              setText(userVal, "—");
+              setText(childVal, "FetchUser");
+              setText(caption, "挂起时局部变量存放在结构体中，线程栈零占用。");
+              if (f2Bg) f2Bg.setAttribute("fill", "transparent");
+            }
+          };
+        },
+
+        "wave-4": function (waveEl) {
+          const badge = waveEl.querySelector("#w4-badge");
+          const loopG = waveEl.querySelector("#w4-loop-group");
+          const loopTxt = waveEl.querySelector("#w4-loop-text");
+          const nStart = waveEl.querySelector("#w4-n-start");
+          const nUser = waveEl.querySelector("#w4-n-user");
+          const nOrder = waveEl.querySelector("#w4-n-order");
+          const nDone = waveEl.querySelector("#w4-n-done");
+          const e01 = waveEl.querySelector("#w4-e01");
+          const e12 = waveEl.querySelector("#w4-e12");
+          const e23 = waveEl.querySelector("#w4-e23");
+          const pend1 = waveEl.querySelector("#w4-pend1");
+          const pend2 = waveEl.querySelector("#w4-pend2");
+          const readyG = waveEl.querySelector("#w4-ready");
+          const tagBox = waveEl.querySelector("#w4-tag-box");
+          const tagVal = waveEl.querySelector("#w4-tag-val");
+          const memHint = waveEl.querySelector("#w4-mem-hint");
+          const payOverview = waveEl.querySelector("#w4-pay-overview");
+          const payUser = waveEl.querySelector("#w4-pay-user");
+          const payUserRect = waveEl.querySelector("#w4-pay-user-rect");
+          const payUserTitle = waveEl.querySelector("#w4-pay-user-title");
+          const payUserSub = waveEl.querySelector("#w4-pay-user-sub");
+          const payOrder = waveEl.querySelector("#w4-pay-order");
+
+          return function (p) {
+            const w0 = stepWeight(p, 0);
+            const w1 = stepWeight(p, 1);
+            const w2 = stepWeight(p, 2);
+            const w3 = stepWeight(p, 3);
+            const w4 = stepWeight(p, 4);
+            const w5 = stepWeight(p, 5);
+            const step = clamp(Math.round(p), 0, 5);
+
+            const loopOp = clamp(0.18 + 0.78 * Math.max(w1, w5), 0.18, 0.96);
+            if (loopG) loopG.setAttribute("opacity", loopOp.toFixed(3));
+            setText(loopTxt, p >= 4.5 ? "block_on loop" : "loop { match *this }");
+
+            if (pend1) pend1.setAttribute("opacity", clamp(w3 + w5 * 0.35, 0, 1).toFixed(3));
+            if (pend2) pend2.setAttribute("opacity", clamp(w4 * 0.72, 0, 1).toFixed(3));
+            if (readyG) readyG.setAttribute("opacity", clamp(w4 + w5 * 0.9, 0, 1).toFixed(3));
+
+            const ovOp = clamp(w0 + w1 + w5, 0, 1);
+            const userOp = clamp(w2 + w3, 0, 1);
+            const orderOp = clamp(w4, 0, 1);
+            if (payOverview) payOverview.setAttribute("opacity", ovOp.toFixed(3));
+            if (payUser) payUser.setAttribute("opacity", userOp.toFixed(3));
+            if (payOrder) payOrder.setAttribute("opacity", orderOp.toFixed(3));
+
+            const amberT = phaseProgress(p, 2.3, 2.85) * (1 - phaseProgress(p, 3.3, 3.85));
+            if (payUserRect) {
+              payUserRect.setAttribute("stroke", mixHex("#aaf6d9", "#e4b86a", amberT));
+            }
+            if (payUserTitle) payUserTitle.setAttribute("fill", mixHex("#aaf6d9", "#e4b86a", amberT));
+            setText(
+              payUserSub,
+              amberT > 0.5 ? "挂起：user_fut 冻结保留在结构体中" : "子协程直接内联在当前变体中"
+            );
+
+            if (step === 0) {
+              styleStateNode(nStart, "soft-mint");
+              styleStateNode(nUser, "mint");
+              styleStateNode(nOrder, "mint");
+              styleStateNode(nDone, "soft-mint");
+              styleEdge(e01, "dim");
+              styleEdge(e12, "dim");
+              styleEdge(e23, "dim");
+              setText(tagVal, "4 变体");
+              setText(memHint, "同一块 24B 空间按变体复用");
+              setBadge(badge, "enum · 24B", "mint");
+            } else if (step === 1) {
+              styleStateNode(nStart, "mint");
+              styleStateNode(nUser, "soft-mint");
+              styleStateNode(nOrder, "soft-mint");
+              styleStateNode(nDone, "dim");
+              styleEdge(e01, "mint");
+              styleEdge(e12, "mint");
+              styleEdge(e23, "mint");
+              setText(tagVal, "match");
+              setText(memHint, "一次 poll 可连续穿越多个已就绪状态");
+              setBadge(badge, "state loop", "mint");
+            } else if (step === 2) {
+              styleStateNode(nStart, "soft-mint");
+              styleStateNode(nUser, "mint");
+              styleStateNode(nOrder, "dim");
+              styleStateNode(nDone, "dim");
+              styleEdge(e01, "mint");
+              styleEdge(e12, "dim");
+              styleEdge(e23, "dim");
+              setText(tagVal, "WaitUser");
+              setText(memHint, "构造 fetch_user() 写入 WaitUser");
+              setBadge(badge, "Start → WaitUser", "mint");
+            } else if (step === 3) {
+              styleStateNode(nStart, "dim");
+              styleStateNode(nUser, "amber");
+              styleStateNode(nOrder, "dim");
+              styleStateNode(nDone, "dim");
+              styleEdge(e01, "dim");
+              styleEdge(e12, "dim");
+              styleEdge(e23, "dim");
+              setText(tagVal, "WaitUser");
+              setText(memHint, "返回 Pending，位置留在 TAG 中");
+              setBadge(badge, "Pending · 挂起点 1", "amber");
+            } else if (step === 4) {
+              styleStateNode(nStart, "dim");
+              styleStateNode(nUser, "soft-mint");
+              styleStateNode(nOrder, "amber");
+              styleStateNode(nDone, "mint");
+              styleEdge(e01, "dim");
+              styleEdge(e12, "mint");
+              styleEdge(e23, "mint");
+              setText(tagVal, "WaitOrder");
+              setText(memHint, "user_fut 退位，复用空间存 user + order_fut");
+              setBadge(badge, "WaitOrder · 空间复用", "mint");
+            } else {
+              styleStateNode(nStart, "soft-mint");
+              styleStateNode(nUser, "soft-mint");
+              styleStateNode(nOrder, "soft-mint");
+              styleStateNode(nDone, "mint");
+              styleEdge(e01, "mint");
+              styleEdge(e12, "mint");
+              styleEdge(e23, "mint");
+              setText(tagVal, "Start→Done");
+              setText(memHint, "外层循环反复 poll 直至 Ready");
+              setBadge(badge, "driver loop", "mint");
+            }
+
+            if (tagBox && tagVal) {
+              const tagAmber = step === 3;
+              tagBox.setAttribute("stroke", tagAmber ? "#e4b86a" : "#aaf6d9");
+              tagBox.setAttribute(
+                "fill",
+                tagAmber ? "rgba(228,184,106,0.05)" : "rgba(170,246,217,0.04)"
+              );
+              tagVal.setAttribute("fill", tagAmber ? "#e4b86a" : "#aaf6d9");
+            }
+          };
+        },
+
+        "wave-6": function (waveEl) {
+          const label = waveEl.querySelector("#w6-label");
+          const badge = waveEl.querySelector("#w6-badge");
+          const modeAwait = waveEl.querySelector("#w6-mode-await");
+          const modeSize = waveEl.querySelector("#w6-mode-size");
+          const readyG = waveEl.querySelector("#w6-branch-ready");
+          const pendG = waveEl.querySelector("#w6-branch-pending");
+          const checkG = waveEl.querySelector("#w6-checkpoint-pill");
+          const fPageRect = waveEl.querySelector("#w6-f-page-rect");
+          const fChildRect = waveEl.querySelector("#w6-f-child-rect");
+
+          return function (p) {
+            const sizeT = phaseProgress(p, 2.22, 2.86);
+            if (modeAwait) {
+              modeAwait.setAttribute("opacity", (1 - sizeT).toFixed(3));
+              modeAwait.setAttribute("transform", "translate(0, " + (-10 * sizeT).toFixed(1) + ")");
+            }
+            if (modeSize) {
+              modeSize.setAttribute("opacity", sizeT.toFixed(3));
+              modeSize.setAttribute("transform", "translate(0, " + (10 * (1 - sizeT)).toFixed(1) + ")");
+            }
+
+            const expandT = phaseProgress(p, 0.25, 0.85);
+            const focusReturnT = phaseProgress(p, 1.30, 1.85);
+            if (readyG) readyG.setAttribute("opacity", lerp(0.24, 0.95, expandT * (1 - 0.5 * focusReturnT)).toFixed(3));
+            if (pendG) pendG.setAttribute("opacity", lerp(0.22, 1, expandT).toFixed(3));
+            if (checkG) checkG.setAttribute("opacity", focusReturnT.toFixed(3));
+
+            const frameStroke = mixHex("#aaf6d9", "#e4b86a", expandT * 0.72);
+            if (fPageRect) fPageRect.setAttribute("stroke", frameStroke);
+            if (fChildRect) fChildRect.setAttribute("stroke", frameStroke);
+
+            if (p >= 2.5) {
+              setText(label, "图 03 · 零堆分配内联布局");
+              setBadge(badge, "inline · 24B", "mint");
+            } else if (p >= 1.5) {
+              setText(label, "图 03 · .await 穿透返回");
+              setBadge(badge, "挂起 = 返回", "amber");
+            } else if (p >= 0.5) {
+              setText(label, "图 03 · .await 穿透返回");
+              setBadge(badge, "return Pending", "amber");
+            } else {
+              setText(label, "图 03 · .await 穿透返回");
+              setBadge(badge, ".await", "mint");
+            }
+          };
+        },
+
+        "wave-7": function (waveEl) {
+          const badge = waveEl.querySelector("#w7-badge");
+          const execG = waveEl.querySelector("#w7-exec");
+          const execBox = waveEl.querySelector("#w7-exec-box");
+          const execStatus = waveEl.querySelector("#w7-exec-status");
+          const qEmpty = waveEl.querySelector("#w7-queue-empty");
+          const qReady = waveEl.querySelector("#w7-queue-ready");
+          const timerBox = waveEl.querySelector("#w7-timer-box");
+          const timerFill = waveEl.querySelector("#w7-timer-fill");
+          const timerTxt = waveEl.querySelector("#w7-timer-txt");
+          const arcPending = waveEl.querySelector("#w7-arc-pending");
+          const arcClone = waveEl.querySelector("#w7-arc-clone");
+          const arcWake = waveEl.querySelector("#w7-arc-wake");
+          const wakePath = waveEl.querySelector("#w7-wake-path");
+          const arcRepoll = waveEl.querySelector("#w7-arc-repoll");
+          const repollPath = waveEl.querySelector("#w7-repoll-path");
+
+          return function (p) {
+            const t = ease(p);
+            const wakeT = phaseProgress(p, 0.22, 0.70);
+            const repollT = phaseProgress(p, 0.56, 0.96);
+
+            if (timerFill) {
+              timerFill.setAttribute("width", lerp(48, 176, t).toFixed(1));
+              timerFill.setAttribute("fill", mixHex("#e4b86a", "#aaf6d9", phaseProgress(p, 0.30, 0.82)));
+            }
+            if (timerBox) {
+              timerBox.setAttribute("stroke", mixHex("#DFDDD9", "#aaf6d9", wakeT));
+            }
+
+            const sleepDim = lerp(1, 0.24, phaseProgress(p, 0.08, 0.65));
+            if (arcPending) arcPending.setAttribute("opacity", sleepDim.toFixed(3));
+            if (arcClone) arcClone.setAttribute("opacity", sleepDim.toFixed(3));
+
+            if (arcWake) arcWake.setAttribute("opacity", phaseProgress(p, 0.18, 0.58).toFixed(3));
+            setPathDraw(wakePath, wakeT);
+
+            if (arcRepoll) arcRepoll.setAttribute("opacity", phaseProgress(p, 0.54, 0.88).toFixed(3));
+            setPathDraw(repollPath, repollT);
+
+            const execBright = lerp(0.45, 1, phaseProgress(p, 0.34, 0.82));
+            if (execG) execG.setAttribute("opacity", execBright.toFixed(3));
+            if (execBox) {
+              execBox.setAttribute("stroke", mixHex("#DFDDD9", "#aaf6d9", phaseProgress(p, 0.42, 0.86)));
+            }
+            if (qEmpty) qEmpty.setAttribute("opacity", (1 - phaseProgress(p, 0.42, 0.72)).toFixed(3));
+            if (qReady) qReady.setAttribute("opacity", phaseProgress(p, 0.48, 0.84).toFixed(3));
+
+            if (p >= 0.5) {
+              setBadge(badge, "woken · re-poll", "mint");
+              setText(execStatus, "已唤醒 · 重新 poll 协程");
+              setText(timerTxt, "定时器到期，调用 waker.wake()");
+              if (timerTxt) timerTxt.setAttribute("fill", "#aaf6d9");
+              if (execStatus) execStatus.setAttribute("fill", "#aaf6d9");
+            } else {
+              setBadge(badge, "parked · 等待事件", "amber");
+              setText(execStatus, "线程休眠 · 0% CPU");
+              setText(timerTxt, "等待定时器到期…");
+              if (timerTxt) timerTxt.setAttribute("fill", "#e4b86a");
+              if (execStatus) execStatus.setAttribute("fill", "#e4b86a");
+            }
+          };
+        },
+
+        "wave-pin": function (waveEl) {
+          const badge = waveEl.querySelector("#wpin-badge");
+          const structG = waveEl.querySelector("#wpin-struct");
+          const structBox = waveEl.querySelector("#wpin-struct-box");
+          const ptrVal = waveEl.querySelector("#wpin-ptr-val");
+          const ptrDot = waveEl.querySelector("#wpin-ptr-dot");
+          const arrow = waveEl.querySelector("#wpin-arrow");
+          const oldGhost = waveEl.querySelector("#wpin-old-ghost");
+          const moveHint = waveEl.querySelector("#wpin-move-hint");
+          const blockG = waveEl.querySelector("#wpin-block-group");
+          const lockBadge = waveEl.querySelector("#wpin-lock-badge");
+          const dangerPill = waveEl.querySelector("#wpin-danger-pill");
+          const safePill = waveEl.querySelector("#wpin-safe-pill");
+          const safeTxt = waveEl.querySelector("#wpin-safe-txt");
+
+          return function (p) {
+            const moveOut = phaseProgress(p, 0.10, 0.88);
+            const pinBack = phaseProgress(p, 1.12, 1.88);
+            const dx = 214 * (moveOut * (1 - pinBack));
+            const danger = clamp(dx / 214, 0, 1);
+
+            if (structG) {
+              structG.setAttribute("transform", "translate(" + dx.toFixed(1) + ", 0)");
+            }
+
+            const col = mixHex("#aaf6d9", "#e6786e", danger);
+            if (structBox) structBox.setAttribute("stroke", col);
+            if (ptrVal) ptrVal.setAttribute("fill", col);
+            if (ptrDot) ptrDot.setAttribute("fill", col);
+
+            if (arrow) {
+              const sx = 30 + dx;
+              const c1x = 6 + 170 * danger;
+              const c1y = 142 + 44 * danger;
+              const c2x = 6 + 38 * danger;
+              const c2y = 100 + 82 * danger;
+              const d =
+                "M " + sx.toFixed(1) + " 142 C " +
+                c1x.toFixed(1) + " " + c1y.toFixed(1) + " " +
+                c2x.toFixed(1) + " " + c2y.toFixed(1) + " 28 100";
+              arrow.setAttribute("d", d);
+              arrow.setAttribute("stroke", col);
+              arrow.setAttribute(
+                "marker-end",
+                danger > 0.35 ? "url(#wpin-arw-red)" : "url(#wpin-arw-mint)"
+              );
+            }
+
+            if (oldGhost) oldGhost.setAttribute("opacity", lerp(0.10, 1, danger).toFixed(3));
+            if (moveHint) moveHint.setAttribute("opacity", (stepWeight(p, 1) * 0.9).toFixed(3));
+            if (dangerPill) dangerPill.setAttribute("opacity", phaseProgress(danger, 0.45, 0.92).toFixed(3));
+            if (safePill) safePill.setAttribute("opacity", (1 - phaseProgress(danger, 0.20, 0.65)).toFixed(3));
+
+            const pinOp = phaseProgress(p, 1.42, 1.92);
+            if (lockBadge) lockBadge.setAttribute("opacity", pinOp.toFixed(3));
+            if (blockG) blockG.setAttribute("opacity", pinOp.toFixed(3));
+
+            if (p < 0.5) {
+              setBadge(badge, "0x1000 · valid", "mint");
+              setText(safeTxt, "ptr 指向同一结构体内的 buf，内存地址保持一致。");
+            } else if (p < 1.5) {
+              setBadge(badge, "dangling pointer", "coral");
+            } else {
+              setBadge(badge, "pinned · safe", "mint");
+              setText(safeTxt, "Pin<&mut Self> 保证地址永不搬家，自引用始终安全。");
+            }
+          };
+        },
+      };
+
+      function createVizRenderer(waveEl) {
+        const id = waveEl.getAttribute("data-wave-id");
+        if (id && VIZ_FACTORIES[id]) {
+          return VIZ_FACTORIES[id](waveEl);
+        }
+        return null;
+      }
+
+      function initSplitMobileTabs(waveEl, onModeChange) {
+        const splitRoot = waveEl.querySelector(".didact-split");
+        if (!splitRoot) return;
+        const tabs = Array.from(splitRoot.querySelectorAll(".split-tab"));
+        if (tabs.length === 0) return;
+        tabs.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const mode = btn.getAttribute("data-mode") || "both";
+            splitRoot.classList.remove("split-mode-code", "split-mode-viz");
+            if (mode === "code") splitRoot.classList.add("split-mode-code");
+            else if (mode === "viz") splitRoot.classList.add("split-mode-viz");
+            tabs.forEach(function (t) {
+              t.classList.toggle("is-active", t === btn);
+            });
+            if (onModeChange) onModeChange();
+          });
+        });
+      }
+
       function initCodeWave(waveEl, waveData) {
         const steps = waveData.steps || [];
         if (steps.length === 0) return null;
@@ -1091,6 +2338,7 @@
         const titleEl = waveEl.querySelector(".cs-title");
         const pillEl = waveEl.querySelector(".cs-step-pill");
         const copyBtn = waveEl.querySelector(".cs-copy-btn");
+        const vizRender = createVizRenderer(waveEl);
         const stepEls = Array.from(waveEl.querySelectorAll(".didact-step"));
         const barEls = stepEls.map(function (el) {
           return el.querySelector(".didact-step-bar");
@@ -1341,6 +2589,10 @@
           const panY = lerp(fA.panY, fB.panY, et);
           preEl.style.transform =
             "translate3d(0, " + panY.toFixed(2) + "px, 0) scale(" + scale.toFixed(4) + ")";
+
+          if (vizRender) {
+            vizRender(clampedP, targetP);
+          }
         }
 
         const state = {
@@ -1353,17 +2605,23 @@
           render: render,
         };
 
+        initSplitMobileTabs(waveEl, function () {
+          measureAll();
+          render(state.current, state.target);
+        });
+
         render(0, 0);
         return state;
       }
 
       function initDiagramWave(waveEl) {
         const frameEls = Array.from(waveEl.querySelectorAll(".dw-frame"));
+        const vizRender = createVizRenderer(waveEl);
         const stepEls = Array.from(waveEl.querySelectorAll(".didact-step"));
         const barEls = stepEls.map(function (el) {
           return el.querySelector(".didact-step-bar");
         });
-        if (frameEls.length === 0) return null;
+        if (!vizRender && frameEls.length === 0) return null;
 
         stepEls.forEach(function (stepEl, idx) {
           const rail = stepEl.querySelector(".didact-step-rail");
@@ -1383,29 +2641,34 @@
         });
 
         function render(p, targetP) {
-          const maxP = frameEls.length - 1;
+          const maxP = Math.max(0, (vizRender ? stepEls.length : frameEls.length) - 1);
           const clampedP = clamp(p, 0, maxP);
-          const k = Math.floor(clampedP);
-          const t = clampedP - k;
-          const et = ease(t);
 
-          for (let i = 0; i < frameEls.length; i++) {
-            const fr = frameEls[i];
-            if (i === k) {
-              const op = k === maxP ? 1 : 1 - et;
-              const ty = k === maxP ? 0 : -12 * et;
-              const sc = k === maxP ? 1 : 1 - 0.02 * et;
-              fr.style.opacity = op.toFixed(3);
-              fr.style.transform =
-                "translate3d(0, " + ty.toFixed(1) + "px, 0) scale(" + sc.toFixed(4) + ")";
-            } else if (i === k + 1) {
-              const ty = 12 * (1 - et);
-              const sc = 0.98 + 0.02 * et;
-              fr.style.opacity = et.toFixed(3);
-              fr.style.transform =
-                "translate3d(0, " + ty.toFixed(1) + "px, 0) scale(" + sc.toFixed(4) + ")";
-            } else {
-              fr.style.opacity = "0";
+          if (vizRender) {
+            vizRender(clampedP, targetP);
+          } else {
+            const k = Math.floor(clampedP);
+            const t = clampedP - k;
+            const et = ease(t);
+
+            for (let i = 0; i < frameEls.length; i++) {
+              const fr = frameEls[i];
+              if (i === k) {
+                const op = k === maxP ? 1 : 1 - et;
+                const ty = k === maxP ? 0 : -12 * et;
+                const sc = k === maxP ? 1 : 1 - 0.02 * et;
+                fr.style.opacity = op.toFixed(3);
+                fr.style.transform =
+                  "translate3d(0, " + ty.toFixed(1) + "px, 0) scale(" + sc.toFixed(4) + ")";
+              } else if (i === k + 1) {
+                const ty = 12 * (1 - et);
+                const sc = 0.98 + 0.02 * et;
+                fr.style.opacity = et.toFixed(3);
+                fr.style.transform =
+                  "translate3d(0, " + ty.toFixed(1) + "px, 0) scale(" + sc.toFixed(4) + ")";
+              } else {
+                fr.style.opacity = "0";
+              }
             }
           }
 

@@ -6,13 +6,13 @@ lang: zh-CN
 theme: classic
 ---
 
-`async fn` 是 Rust 中最像"魔法"的特性之一：写起来像普通函数，跑起来却能挂起、让出线程、之后再从断点继续——**且不保存任何调用栈**。
+`async fn` 写起来像普通函数，跑起来却能在 `.await` 处暂停、让出线程，之后从断点继续，而且不保留任何调用栈。
 
-这一切的代价是：编译器把你的异步函数**编译成一个状态机**。这个页面就来拆开这台机器，看看 `.await` 挂起点、`Poll`、`Pin` 与 Waker 是如何协作的。
+编译器为此把异步函数改写成一个状态机。下面从一个两次 `.await` 的函数出发，把这份编译产物逐层拆开。
 
-## Step Zero：先写下"表象"
+## 从一个 `async fn` 说起
 
-一切从一个再普通不过的异步函数开始。它调用两个异步函数并 `await` 它们——这正是我们要拆解的目标：
+先看目标函数：它顺序等待两个异步调用，再把结果相加。
 
 :::code-wave
 
@@ -24,9 +24,9 @@ async fn page() -> u32 {
 }
 ```
 
-### 从调用者的视角看
+### 调用者的视角
 
-从外面看，`page()` 返回的**不是 `u32`**，而是一个实现了 `Future` 的匿名类型（ generator/协程对象）。函数体在调用瞬间一行都不执行；只有当执行器反复 poll 它，函数体才会分步推进。
+调用 `page()` 拿到的**不是 `u32`**，而是一个实现了 `Future` 的匿名协程对象。此时函数体一行都不会执行，只有执行器反复 `poll` 它，代码才会往前推进。
 
 ```rust
 fn page() -> impl Future<Output = u32> {
@@ -40,58 +40,31 @@ fn page() -> impl Future<Output = u32> {
 
 ### 脱糖的第一层
 
-`async fn page() -> u32` 大致等价于返回 `impl Future<Output = u32>` 的普通函数。函数体被包进一个匿名类型里——下一步，我们就打开这个类型。
+`async fn page() -> u32` 大致等价于返回 `impl Future<Output = u32>` 的普通函数，函数体被收进这个匿名类型里。
 
 :::
 
-## 无栈：一个反直觉的事实
+## 所谓无栈
 
-"无栈协程"意味着**协程的"栈帧"不在栈上**。每个 `.await` 之间的局部变量，必须从栈上搬进一个结构体里，随协程对象一起存活在堆（或调用者的局部变量）中。
-
-我们先放下代码，画一张图，看看"线程栈"与"协程对象"住在内存的哪里：
+无栈协程的局部变量不留在线程栈上。只要变量需要跨过 `.await`，编译器就会把它搬进协程结构体，随对象一起存放在堆上或调用者的栈帧里。
 
 :::diagram-wave
 
 :::frame
-<svg viewBox="0 0 360 260" width="360" height="260" font-family="monospace" font-size="12">
-  <rect x="40" y="30" width="120" height="190" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="4"/>
-  <text x="100" y="20" text-anchor="middle" fill="#DFDDD9">线程栈</text>
-  <line x1="40" y1="70" x2="160" y2="70" stroke="#DFDDD9" opacity="0.35" stroke-dasharray="3 3"/>
-  <line x1="40" y1="110" x2="160" y2="110" stroke="#DFDDD9" opacity="0.35" stroke-dasharray="3 3"/>
-  <text x="100" y="95" text-anchor="middle" fill="#aaf6d9" font-size="11">执行器帧</text>
-  <text x="100" y="135" text-anchor="middle" fill="#DFDDD9" opacity="0.45" font-size="11">（空闲）</text>
-  <rect x="210" y="60" width="110" height="80" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
-  <text x="265" y="50" text-anchor="middle" fill="#DFDDD9">page() 协程对象</text>
-  <text x="265" y="85" text-anchor="middle" fill="#aaf6d9" font-size="11">state: 状态标签</text>
-  <text x="265" y="105" text-anchor="middle" fill="#aaf6d9" font-size="11">user: u32</text>
-  <text x="265" y="125" text-anchor="middle" fill="#aaf6d9" font-size="11">child future</text>
-</svg>
+<!-- 图 01 · 线程栈与协程对象（挂起态，详见 index.html 连续 SVG） -->
 :::
 
-**每个 async 任务 = 一个普通结构体。** 挂起时，线程的调用栈被完全弹空；下一次恢复执行时，从结构体里的状态标签开始继续。绿色高亮的部分就是"协程的栈帧"——它不在栈上，而是内联在对象里。
+挂起时，线程栈上只保留执行器自身的基础帧，没有为协程预留的栈空间。原本留在栈上的局部变量和执行位置，全部存在右侧的协程结构体里。
 
 :::frame
-<svg viewBox="0 0 360 260" width="360" height="260" font-family="monospace" font-size="12">
-  <rect x="40" y="30" width="120" height="190" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="4"/>
-  <text x="100" y="20" text-anchor="middle" fill="#DFDDD9">线程栈</text>
-  <rect x="50" y="75" width="100" height="70" fill="none" stroke="#aaf6d9" stroke-width="2" rx="4"/>
-  <text x="100" y="65" text-anchor="middle" fill="#DFDDD9" opacity="0.45" font-size="11">poll() 被调用的瞬间</text>
-  <text x="100" y="100" text-anchor="middle" fill="#aaf6d9" font-size="11">match state</text>
-  <text x="100" y="120" text-anchor="middle" fill="#aaf6d9" font-size="11">执行状态分支</text>
-  <rect x="210" y="60" width="110" height="80" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6" opacity="0.9"/>
-  <text x="265" y="50" text-anchor="middle" fill="#DFDDD9">page() 协程对象</text>
-  <text x="265" y="85" text-anchor="middle" fill="#DFDDD9" font-size="11">state: WaitOrder</text>
-  <text x="265" y="105" text-anchor="middle" fill="#DFDDD9" font-size="11">user: 7</text>
-  <text x="265" y="125" text-anchor="middle" fill="#DFDDD9" font-size="11">child future</text>
-  <path d="M 150 105 C 180 105 180 100 210 100" fill="none" stroke="#aaf6d9" stroke-width="1.5" stroke-dasharray="4 3"/>
-</svg>
+<!-- 图 01 · 线程栈与协程对象（poll 恢复态，详见 index.html 连续 SVG） -->
 :::
 
-**恢复执行 = 调用 `poll()`。** 线程栈上短暂压入一个普通的 `poll` 帧（几微秒），它读出协程结构体里的状态，跳到对应分支继续跑；返回 `Pending` 时这个栈帧也随之消失。线程栈上**没有任何为"挂起的协程"保留的帧**——这就是"无栈"。
+恢复执行就是一次普通的 `poll()` 调用。`poll` 帧临时压入线程栈，通过 `&mut self` 读取结构体里的 `state` 跳回对应分支；一旦返回 `Pending`，这个栈帧立刻弹出，线程栈回到挂起前的状态。
 
 :::
 
-现在回到代码。`Future` trait 是整个机制的合同——它只有**一个**方法：
+驱动这个结构体的接口是 `Future` trait，核心方法只有一个 `poll`：
 
 :::code-wave
 
@@ -105,11 +78,11 @@ pub trait Future {
 }
 ```
 
-### 三件事，缺一不可
+### 三个要素
 
-- **`Output`**：最终产出什么（比如 `u32`）。
-- **`poll`**：执行器叫醒协程的唯一方式。"继续跑一段，好了吗？"
-- **`Pin`**：协程可能持有指向自身的引用，因此它一旦创建就**不许再移动**（后面细说）。
+- **`Output`**：执行完成后的返回值类型（如 `u32`）。
+- **`poll`**：执行器推进协程的唯一入口。
+- **`Pin`**：一旦开始被 `poll`，协程内部可能出现指向自身的引用，此后不能再在内存中移动（后面 `Pin` 一节细看）。
 
 ```rust focus=all
 pub enum Poll<T> {
@@ -118,11 +91,11 @@ pub enum Poll<T> {
 }
 ```
 
-### 二选一的回答
+### 两种返回结果
 
-`poll` 的回答只有两种：`Ready(v)`——"我做完了，结果在这"；或 `Pending`——"还没好，**别再瞎猜着轮询我**"。
+`poll` 只返回两种结果：`Ready(v)` 表示执行完成并交出结果；`Pending` 表示尚未就绪。
 
-关键约定：返回 `Pending` **之前**，必须安排好 `cx` 里的 Waker，让事件就绪时有人来叫醒我。
+按约定，返回 `Pending` 前必须把 `cx` 中的 Waker 注册给事件源，等事件就绪后再通知执行器，避免空转轮询。
 
 ```rust focus=1:2,4,5,8
 // 执行器的主循环（极简版）
@@ -139,17 +112,15 @@ fn block_on<F: Future>(mut fut: F) -> F::Output {
 }
 ```
 
-### 站在另一半看
+### 驱动侧：`block_on`
 
-上面是**驱动侧**：执行器拿到协程，循环 poll 直到 `Ready`。我们没有用到 Waker 的唤醒功能（`noop_waker`），所以 `continue` 会忙等——真实执行器会在这里挂起线程等事件。
-
-而**被驱动侧**——协程如何优雅地回答 `Pending`——才是下面状态机要解决的问题。
+这段极简执行器拿到 `Future` 后，在循环里反复 `poll` 直到返回 `Ready`。这里传入了空实现 `noop_waker()`，遇到 `Pending` 会直接 `continue` 忙等；真实执行器则会在此挂起线程，等 Waker 触发再唤醒。
 
 :::
 
-## 状态机：编译器写的 enum
+## 编译器生成的状态机
 
-我们把 `page()` 的每个 `.await` 想成一个**状态**。挂起点之间的代码就是状态之间的迁移。于是 `async fn` 的骨架，是一个编译器生成的 enum + `match`：
+把 `page()` 的每个 `.await` 拆成一个状态，挂起点之间的代码就是状态转移。编译器生成的骨架，本质上是一个 `enum` 配上 `poll` 里的 `match`：
 
 :::code-wave
 
@@ -162,11 +133,11 @@ enum PageFuture {
 }
 ```
 
-### 一个状态 = 一个 `.await`
+### 每个 `.await` 对应一个变体
 
-注意每个变体携带的字段：`Start` 空；`WaitUser` 带子协程；`WaitOrder` 带着 `user`（跨挂起点存活的局部变量！）和下一个子协程。
+不同变体只保存当前阶段需要的字段：`Start` 为空，`WaitUser` 存子协程 `user_fut`，`WaitOrder` 存跨挂起点存活的 `user` 以及下一个子协程 `order_fut`。
 
-**局部变量离开作用域后就被"退位"**：不同状态只保存自己还需要的变量。这是 enum 的天然优势——同一时间只有一个变体活跃，空间复用。
+同一时刻只有一个变体活跃，进入 `WaitOrder` 后，`user_fut` 占用的字节可以直接给 `user` 和 `order_fut` 复用（见图 02）。
 
 ```rust focus=2,4,5,8,9
 impl Future for PageFuture {
@@ -186,11 +157,9 @@ impl Future for PageFuture {
 }
 ```
 
-### 状态循环
+### `poll` 里的状态循环
 
-`poll` 是状态机的**转移函数**。每次被叫醒，它从当前状态进入，处理一个状态，可能落到下一个状态，也可能原地返回 `Pending` 等下一次。
-
-`loop` 的意义：一次 poll 里可以**连续穿越多个状态**——如果第一个 await 立即就绪，就不必返回再进来一次。
+每次 `poll` 进入当前状态分支，处理完后要么切到下一个变体，要么原地返回 `Pending`。外层包一层 `loop`，这样如果前一个子协程立刻就绪，一次 `poll` 就能连续推进多个状态，不必多折返一轮。
 
 ```rust focus=1,2,4,6,8
 match this {
@@ -208,7 +177,7 @@ match this {
 
 ### `Start` → `WaitUser`
 
-进入 `Start` 分支：真实代码里 `fetch_user().await` 的右半边被拆开——**先构造子协程存进状态，再在下一状态里 poll 它**。
+`Start` 分支先把 `fetch_user()` 构造出来存入 `WaitUser`，随后 `loop` 立刻落入 `WaitUser` 分支去 `poll` 它。
 
 ```rust focus=1,2,3
 WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {
@@ -217,23 +186,27 @@ WaitUser { user_fut } => match Pin::new(user_fut).poll(cx) {
 },
 ```
 
-### 挂起点 1 的真身
+### 挂起点 1
 
-这就是**第一个 `.await` 挂起点**：poll 子协程，得到 `Pending` 就把 `user` 留在状态里、立刻返回 `Pending`。
+轮询 `user_fut` 得到 `Pending` 时，`user_fut` 保持在 `WaitUser` 变体中，外层 `poll` 直接返回 `Pending`。
 
-函数"卡"在这一行——但它没有任何栈帧挂在线程上，**位置信息全部编码在 enum 的变体标签里**。
+此时线程栈上没有残留帧，下一次从哪继续完全由 `enum` 的标签值（`WaitUser`）决定。
 
-```rust focus=1,2,3
+```rust focus=1:7
 WaitOrder { user, order_fut } => match
     Pin::new(order_fut).poll(cx) {
-    Poll::Ready(order) => { *this = Done; }
+    Poll::Ready(order) => {
+        let res = user + order;
+        *this = Done;
+        return Poll::Ready(res);
+    }
     Poll::Pending => return Poll::Pending,
 },
 ```
 
 ### 挂起点 2
 
-第二个 `.await` 的写法完全对称。若就绪，`user` 和 `order` 终于汇合，算出 `user + order`，返回 `Poll::Ready(v)`——整个协程完成，状态机可以销毁。
+第二个 `.await` 逻辑对称。`order_fut` 就绪后，把之前留存的 `user` 与刚拿到的 `order` 相加，状态切为 `Done` 并返回 `Poll::Ready(res)`。
 
 ```rust focus=2,4,5,7
 // 手写版本，行为等价于 async fn page()
@@ -246,78 +219,80 @@ loop {
 }
 ```
 
-### 驱动它
+### 接回驱动循环
 
-把手写状态机接回驱动循环：与最前面 `block_on` 完全同构。编译器生成的真实代码大约就是这两个片段之和。
+把这个状态机放回驱动循环，行为就和前面的 `block_on` 一致了。
 
 :::
 
-## 不信？亲手跑一遍
+## 用最小手写例子看状态推进
 
-这不是比喻。下面是**手工实现的状态机 + 手工驱动**的完整程序，我把每一步的状态都打印了出来：
+去掉子协程字段，只留一个状态枚举，可以更直观地看到两次 `poll` 之间发生了什么（省略 `main` 与测试驱动）：
 
 :::code-wave
 
-```rust focus=1,2,3
-#[derive(Debug)]
+```rust focus=1:2,4:6
+#[derive(Debug, Clone, Copy)]
 enum Phase { Fetching, Parsing, Done }
 
-struct PageFuture {
+struct StepFuture {
     phase: Phase,
 }
 ```
 
-### 一个两阶段协程
+### 最小状态结构
 
-字段 `phase` 就是状态机的状态标签。真实编译器生成的 enum 变体名是 `S0`、`S1`…，这里用可读的名字代替。
+字段 `phase` 充当状态标签。编译器实际生成的枚举变体名类似于 `S0`、`S1`，这里用语义化名字方便对照。
 
-```rust focus=1,2,3,5
+```rust focus=all
 async fn run() -> u32 {
-    phase_advance().await; // 模拟一次 Pending
-    let v = 1;
-    v
+    phase_advance().await; // 第一次 poll 返回 Pending
+    1
 }
 ```
 
-### 等价写法（被模拟的 async fn）
+### 对应的 `async fn`
 
-为了演示"第一次 Pending、第二次 Ready"的挂起行为，我们模拟一个这样的 `async fn run()`。它的手写状态机版本就是上面与下面的代码：
+它对应这样一个单次挂起的异步函数：第一次 `poll` 返回 `Pending`，第二次返回结果 `1`。
 
-```rust focus=2,3,4,6,7,9,10,11,12
-impl Future for PageFuture {
+```rust focus=3:14
+impl Future for StepFuture {
     type Output = u32;
-    fn poll(self: Pin<&mut Self>, _cx: &mut Context) -> Poll<u32> {
+    fn poll(mut self: Pin<&mut Self>, _cx: &mut Context) -> Poll<u32> {
         match self.phase {
             Phase::Fetching => {
                 self.phase = Phase::Parsing;
-                Poll::Pending          // ← 挂起点
+                Poll::Pending // 挂起点
             }
-            Phase::Parsing => Poll::Ready(1),
+            Phase::Parsing => {
+                self.phase = Phase::Done;
+                Poll::Ready(1)
+            }
             Phase::Done => unreachable!(),
         }
     }
 }
 ```
 
-### `Pending` 之后改状态再返回
+### 先改状态，再返回 `Pending`
 
-注意 `Fetching` 分支：**先把状态推进到 `Parsing`，再返回 `Pending`**。这样下一次 poll 才能从新状态继续，而不是无限重复自己。
+注意 `Fetching` 分支的顺序：必须先把 `phase` 改写为 `Parsing`，再返回 `Pending`，否则下一次 `poll` 还会重新进入 `Fetching`。
 
 ```rust focus=all
-// 真实运行的输出：
-// poll 1 -> Pending, phase after = Parsing
-// poll 2 -> Ready(1),  phase after = Parsing
+// 手动连续 poll 两次的结果：
+// poll 1 -> Pending,  phase = Parsing
+// poll 2 -> Ready(1), phase = Done
 ```
 
-### 实测输出
+### 两次 `poll` 的结果
 
-用 `cargo run` 跑上面的完整程序，第一次 poll 返回 `Pending`、状态推进；第二次返回 `Ready(1)`。行为与 `async fn` 的描述完全一致——因为编译器生成的代码与此同构。
+连续驱动两次：第一次返回 `Pending` 且状态变为 `Parsing`；第二次进入 `Parsing` 分支，切到 `Done` 并返回 `Ready(1)`。
 
 :::
 
-## `.await` 的完整脱糖
+## `.await` 的展开与内联体积
 
-现在把整个链条串起来。`.await` 展开为一个 `loop` + `poll` 循环，这是**理解挂起机制的最后一块拼图**：
+单个 `.await` 表达式会被展开为一个 `loop` + `poll` 循环：
 
 :::code-wave
 
@@ -325,9 +300,9 @@ impl Future for PageFuture {
 let user = fetch_user().await;
 ```
 
-### 一行 await
+### 一行 `.await`
 
-我们只写了一行。编译器把它展开成右边的样子（示意）：
+代码里只写了这一行。向下滚动看它的等价展开（示意）：
 
 ```rust focus=1:6
 let user = loop {
@@ -338,77 +313,54 @@ let user = loop {
 };
 ```
 
-### `.await` 的本质
+### 展开后的循环
 
-1. poll 一次子协程；
-2. `Ready` → `break` 拿到值，继续后面的代码；
-3. `Pending` → **整个外层函数直接 return Pending**——这就是"挂起"：协程让出控制权，调用栈瞬间清空。
+每次进入循环先 `poll` 一次子协程：返回 `Ready(v)` 就 `break` 取出结果往下执行；返回 `Pending` 则直接从外层 `poll` 函数 `return`，把控制权交回执行器，调用栈随之清空。
 
-"挂起"并不神秘：它就是一次普通的函数返回。
-
-```rust focus=1[9:21]
-let x = some_async_fn().await;
+```rust focus=1[11:29]
+let user = fetch_user().await;
 ```
 
-### 挂起 = 返回
+### 挂起即返回
 
-聚焦 `some_async_fn`——在这行代码处，协程可能整体返回 `Pending`，之后某个时刻又被重新 poll，**从这里**继续执行。
+回到 `fetch_user().await`。挂起只是按普通函数路径直接返回 `Pending`；下次被唤醒时，`poll` 通过状态标签重新跳回这里。
 
-```rust focus=1:4
-// 手写协程大小（真实测量）：
-// ready()  -> 1 字节   （无挂起点、无局部变量）
-// page()   -> 24 字节  （2 个挂起点 + 跨越变量）
-// handler()-> 24 字节  （内嵌 page()，仍只 24 字节！）
+```rust focus=all
+// 示意大小（按 enum 联合体布局）：
+// ready()   ->  1 B  （无挂起点、无局部状态）
+// page()    -> 24 B  （标签 + 最大活跃变体）
+// handler() -> 24 B  （按值内联 page()，无额外堆指针）
 ```
 
-### 空间就是状态
+### 对象体积与按值内联
 
-协程对象的大小 = 状态标签 + 跨挂起点存活的局部变量 + 最大子协程。而**嵌套的 async 调用是内联的**：`handler()` 内嵌 `page()`，大小没有翻倍——子协程直接长在父协程的身体里，不经过堆分配。
+协程对象的大小取决于状态标签加上占用最大的那个变体（含对齐填充）。嵌套调用另一个 `async fn` 时，子协程按值内联进外层 `enum`，不经过堆分配：只要外层 `handler()` 没有新增跨挂起点状态，总大小不会翻倍。
 
 :::
 
-## Waker：谁负责叫醒你？
+## Waker 唤醒机制
 
-`Pending` 只是"睡下"，还需要"闹钟"。`Context` 里装着一个 `Waker`——协程在返回 `Pending` 前把它**克隆**下来，交给真正在等的事件源（定时器、socket…）：
+只返回 `Pending` 还不够，执行器必须知道何时再次轮询。`Context` 携带了一个 `Waker`，协程在挂起前把它克隆一份交给底层事件源（定时器、socket 等）：
 
 :::diagram-wave
 
 :::frame
-<svg viewBox="0 0 360 240" width="360" height="240" font-family="monospace" font-size="12">
-  <rect x="60" y="20" width="240" height="70" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6"/>
-  <text x="180" y="40" text-anchor="middle" fill="#DFDDD9">poll(fut) → Pending</text>
-  <text x="180" y="62" text-anchor="middle" fill="#aaf6d9">waker.clone() 交给定时器</text>
-  <rect x="110" y="140" width="140" height="60" fill="none" stroke="#DFDDD9" stroke-width="1.5" rx="6" opacity="0.5"/>
-  <text x="180" y="175" text-anchor="middle" fill="#DFDDD9" opacity="0.5">执行器：挂起线程</text>
-</svg>
+<!-- 图 04 · Waker 唤醒闭环（休眠态，详见 index.html 连续 SVG） -->
 :::
 
-**返回 `Pending` 之前**，协程把 `cx.waker().clone()` 递给事件源，然后才返回。从此执行器可以安心睡觉——没人叫它，它绝不空转。这就是 Rust 异步"零成本"的关键：轮询不会发生，除非真的有事。
+返回 `Pending` 之前，协程先将 `cx.waker().clone()` 交给事件源保存。之后执行器可以挂起线程，在收到通知前不再空转轮询。
 
 :::frame
-<svg viewBox="0 0 360 240" width="360" height="240" font-family="monospace" font-size="12">
-  <rect x="60" y="20" width="240" height="70" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
-  <text x="180" y="40" text-anchor="middle" fill="#DFDDD9">定时器到期</text>
-  <text x="180" y="62" text-anchor="middle" fill="#aaf6d9">waker.wake() ✨</text>
-  <rect x="110" y="140" width="140" height="60" fill="none" stroke="#aaf6d9" stroke-width="2" rx="6"/>
-  <text x="180" y="165" text-anchor="middle" fill="#aaf6d9">执行器被唤醒</text>
-  <text x="180" y="185" text-anchor="middle" fill="#DFDDD9">重新 poll 同一个协程</text>
-  <path d="M 180 95 L 180 135" fill="none" stroke="#aaf6d9" stroke-width="2" marker-end="url(#arw)"/>
-  <defs>
-    <marker id="arw" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
-      <path d="M0,0 L8,4 L0,8 z" fill="#aaf6d9"/>
-    </marker>
-  </defs>
-</svg>
+<!-- 图 04 · Waker 唤醒闭环（唤醒态，详见 index.html 连续 SVG） -->
 :::
 
-事件就绪时，事件源调用 `wake()`：执行器醒来，把**同一个协程**（还在原处、状态还在）重新加入就绪队列，再次 `poll`——状态机从上次断点继续。
+定时器到期或 I/O 就绪后，事件源调用 `waker.wake()`。执行器将原地址上的同一个协程重新放回就绪队列并再次 `poll`，状态机从上次停下的变体继续。
 
 :::
 
-## Pin：为什么协程不许搬家？
+## Pin 与自引用
 
-状态机把跨 `.await` 存活的局部变量全部收进结构体后，就会出现一个棘手的问题：**自引用（Self-Reference）**。我们拆开内存看看，为什么协程一旦开始运行就不能再 `move`：
+把跨 `.await` 的局部变量收进同一个结构体，会引出**自引用（self-reference）**问题：结构体的一个字段可能直接存着另一个字段的地址。
 
 :::code-wave
 
@@ -422,17 +374,17 @@ async fn read_buf() {
 
 ### 跨 `.await` 借用形成自引用
 
-当局部变量 `buf` 与指向它的引用 `ptr` 同时跨过 `.await`，两者会被一起塞进协程结构体里——`ptr` 指向的正是结构体内部另一块字段的地址（`0x1000`）。
+一旦第一次 `poll` 执行到 `io_wait(ptr).await`，`buf` 和指向它的 `ptr` 会同时留在协程结构体里，`ptr` 存的就是对象内部的内存地址（如图中 `0x1000`）。
 
 ```rust title="move_danger.rs" focus=all
-let fut = read_buf();  // 位于 0x1000
-let moved = fut;       // 按字节 move 到 0x2000！
-// moved.ptr 仍然指向旧地址 0x1000 —— 悬垂！
+// 假设 fut 在 0x1000 处已被 poll 并挂起：
+let moved = fut; // 若按字节 move 到 0x2000
+// moved.ptr 仍指向旧地址 0x1000 -> 悬垂
 ```
 
-### 如果允许 `move`：指针立刻悬垂
+### 如果允许 `move`：内部指针悬垂
 
-Rust 的 `move` 本质是按字节浅拷贝（`memcpy`）到新地址 `0x2000`。编译器不会自动改写内部指针的值——`moved.ptr` 依然保存着旧地址 `0x1000`，瞬间变成指向无效内存的**悬垂指针**。
+在已经被 `poll` 过的前提下，如果还允许按字节浅拷贝（`memcpy`）把对象 `move` 到 `0x2000`，编译器不会重写内部指针，`moved.ptr` 仍指着已失效的 `0x1000`，形成悬垂指针。（尚未开始 `poll` 时内部借用还未建立，移动是合法的。）
 
 ```rust title="pin_contract.rs" focus=2
 fn poll(
@@ -441,15 +393,15 @@ fn poll(
 ) -> Poll<Self::Output>
 ```
 
-### `Pin<&mut Self>`：承诺永不搬家
+### `Pin<&mut Self>` 与 `!Unpin`
 
-这就是 `Future::poll` 要求 `self: Pin<&mut Self>` 的原因：向编译器保证这个协程对象一旦开始被 poll，内存位置就此铆死在原地。
+因此 `Future::poll` 要求接收 `self: Pin<&mut Self>`。编译器生成的异步状态机默认标记为 `!Unpin`，配合 `Pin` 在类型系统层面禁止对象开始 `poll` 后再被安全代码移动。
 
-`Waker` 负责"什么时候醒"，`Pin` 负责"醒过来时家里的东西还在原位"。二者合起来，无栈协程才真正安全。
+Waker 决定何时重新调度，`Pin` 保证重新进入时内部地址依然有效。
 
 :::
 
-## 收尾：完整的心智模型
+## 回到最初的 `page()`
 
 :::code-wave
 
@@ -461,29 +413,25 @@ async fn page() -> u32 {
 }
 ```
 
-### 回到起点
+### 拆解后的全貌
 
-现在再读这三行，你的大脑里应该展开成：
+再看开头这几行代码，底层对应的就是前面拆出的四件事：
 
-- 一个匿名 enum：`Start / WaitUser / WaitOrder / Done`；
-- 每个 `.await` = 一个状态 + 一段 `poll` 转移逻辑；
-- `Pending` = 普通的函数返回，栈被清空，位置记在 enum 标签里；
-- Waker 是闹钟，Pin 保证家不被搬走；
-- 嵌套 async 是**内联**的，不产生堆分配。
+- 匿名 `enum` 保存各个 `.await` 状态，同一时刻只活跃一个变体；
+- 返回 `Pending` 即普通函数返回，线程栈不保留挂起帧；
+- `Waker` 负责在事件就绪时重新入队，`Pin` 配合 `!Unpin` 防止自引用悬垂；
+- 嵌套 `async` 调用按值内联，不额外分配堆内存。
 
 ```rust focus=all
-// 一句话总结：
-// async fn  =  编译器生成的 enum 状态机
-// .await    =  poll 一次；Pending 则整条链路
-//              一路 return 回执行器
-// 挂起      =  零栈帧的普通函数返回
-// 恢复      =  执行器再次 poll，match 跳回断点
+// 对照关系：
+// async fn -> 编译器生成的 enum 状态机
+// .await   -> poll 子协程；Pending 则直接 return
+// Waker    -> 事件就绪后重新调度执行器
+// Pin      -> 开始 poll 后固定内存地址
 ```
 
-### 带着它去看源码
+### 往真实运行时延伸
 
-有了这个模型，`tokio::spawn`、`join!`、`select!` 都不再神秘：它们只是更花哨的**驱动循环 + 状态组合子**。Rust 的 async 是零运行时的魔法——因为所有魔法都发生在编译期。
+看 `tokio::spawn`、`join!`、`select!` 这类运行时组件时，也可以按同一套模型拆解：它们各自负责调度循环，或把多个子状态机组合成一个更大的 `Future`。
 
 :::
-
-感谢阅读。本页由 Didact 风格引擎构建——滚动时左侧代码的**滑动、折叠与展开**，正是你要记住的那个词：**无栈状态机**。

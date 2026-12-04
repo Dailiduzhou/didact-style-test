@@ -408,9 +408,46 @@ let x = some_async_fn().await;
 
 ## Pin：为什么协程不许搬家？
 
-状态机的字段里可能藏着**自引用**：`&mut` 局部变量被存进协程后，它指向的就是协程自己内部的另一块字段。如果这个结构体被 move 走，指针不会跟着更新——悬垂。`Pin<&mut T>` 向编译器承诺：**这个协程的内存位置从此固定**。
+状态机把跨 `.await` 存活的局部变量全部收进结构体后，就会出现一个棘手的问题：**自引用（Self-Reference）**。我们拆开内存看看，为什么协程一旦开始运行就不能再 `move`：
+
+:::code-wave
+
+```rust title="self_ref.rs" focus=all
+async fn read_buf() {
+    let buf = [1u8, 2, 3, 4];
+    let ptr = &buf[0];    // 指向自己内部！
+    io_wait(ptr).await;   // 一起存进状态机
+}
+```
+
+### 跨 `.await` 借用形成自引用
+
+当局部变量 `buf` 与指向它的引用 `ptr` 同时跨过 `.await`，两者会被一起塞进协程结构体里——`ptr` 指向的正是结构体内部另一块字段的地址（`0x1000`）。
+
+```rust title="move_danger.rs" focus=all
+let fut = read_buf();  // 位于 0x1000
+let moved = fut;       // 按字节 move 到 0x2000！
+// moved.ptr 仍然指向旧地址 0x1000 —— 悬垂！
+```
+
+### 如果允许 `move`：指针立刻悬垂
+
+Rust 的 `move` 本质是按字节浅拷贝（`memcpy`）到新地址 `0x2000`。编译器不会自动改写内部指针的值——`moved.ptr` 依然保存着旧地址 `0x1000`，瞬间变成指向无效内存的**悬垂指针**。
+
+```rust title="pin_contract.rs" focus=2
+fn poll(
+    self: Pin<&mut Self>, // 承诺：永不移动
+    cx: &mut Context<'_>,
+) -> Poll<Self::Output>
+```
+
+### `Pin<&mut Self>`：承诺永不搬家
+
+这就是 `Future::poll` 要求 `self: Pin<&mut Self>` 的原因：向编译器保证这个协程对象一旦开始被 poll，内存位置就此铆死在原地。
 
 `Waker` 负责"什么时候醒"，`Pin` 负责"醒过来时家里的东西还在原位"。二者合起来，无栈协程才真正安全。
+
+:::
 
 ## 收尾：完整的心智模型
 

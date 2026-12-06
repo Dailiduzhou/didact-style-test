@@ -5,11 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Rust 无栈协程：async/await 如何变成状态机</title>
   <meta name="description" content="Rust 无栈协程：async/await 如何变成状态机" />
+  <meta name="color-scheme" content="dark light" />
+  <script>
+    // Applied before first paint so the page never flashes the wrong theme.
+    (function () {
+      try {
+        var t = localStorage.getItem("didact-theme");
+        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@700;900&family=Noto+Sans+SC:wght@700;900&family=Noto+Serif+SC:wght@400;700&display=swap" rel="stylesheet" />
   <style>
     :root {
+      /* Declaring both schemes is what lets Dark Reader (and browsers) see
+         that this page ships a real dark theme and leave it alone. */
+      color-scheme: light dark;
       --dark-bg: #202226;
       --light-text: #DFDDD9;
       --light-bg: #FAF9F5;
@@ -17,22 +30,50 @@
       --muted: rgba(175, 173, 169, 0.5);
       --muted-strong: rgba(175, 173, 169, 0.85);
       --highlight: #ebfcf6;
+      /* One accent family, three lightness-matched tones so diagrams never clash:
+         mint = active/ready, sand = pending/suspended, rose = danger. */
       --code-accent: #aaf6d9;
-      --warn-amber: #e4b86a;
-      --danger-coral: #e6786e;
+      --accent-warm: #ECD9AC;
+      --accent-danger: #EE9C96;
       --svg-stroke: rgba(223, 221, 217, 0.30);
       --svg-panel: rgba(223, 221, 217, 0.03);
       --svg-divider: rgba(223, 221, 217, 0.12);
-      --inline-code: rgb(60, 120, 120);
-      --light-code-accent: #0f8f5e;
+      --inline-code: #257E61;
+      --light-code-accent: #257E61;
       --col-width: 420px;
+      --stage-width: min(560px, calc(50vw - 56px));
       --inner-margin: 85px;
       --line-height-code: 24px;
+      --code-font-size: 16px;
       --unfocused-opacity: 0.28;
       --font-heading: 'Montserrat', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
       --font-body: 'Merriweather', 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', Georgia, serif;
       --font-sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: Consolas, Menlo, Monaco, "JetBrains Mono", "SFMono-Regular", "Courier New", monospace;
+    }
+
+    /* Dark mode keeps the depth relationship: the left stage stays recessed,
+       the right pane becomes a dark reading surface instead of glaring paper. */
+    :root[data-theme="dark"] {
+      --light-bg: #26292d;
+      --dark-text: #e6e4df;
+      --muted: rgba(223, 221, 217, 0.32);
+      --muted-strong: rgba(223, 221, 217, 0.74);
+      --highlight: #2b3230;
+      --inline-code: #8adcc0;
+      --light-code-accent: #8adcc0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --light-bg: #26292d;
+        --dark-text: #e6e4df;
+        --muted: rgba(223, 221, 217, 0.32);
+        --muted-strong: rgba(223, 221, 217, 0.74);
+        --highlight: #2b3230;
+        --inline-code: #8adcc0;
+        --light-code-accent: #8adcc0;
+      }
     }
 
     *, *::before, *::after {
@@ -391,22 +432,25 @@
     }
 
     @media screen and (min-width: 1000px) {
+      /* The stage is centred on the dark half's centreline (25vw); the prose
+         column keeps its own position on the light half. The stage is wider
+         than the prose column so code and diagrams get a comfortable size. */
       .didact-wave {
-        width: calc(2 * var(--col-width) + 2 * var(--inner-margin));
-        margin-left: calc(-1 * (var(--col-width) + 2 * var(--inner-margin)));
+        width: max-content;
+        margin-left: calc(-25vw - var(--inner-margin) - var(--stage-width) / 2);
         display: flex;
         align-items: stretch;
       }
 
       .didact-sticker-col {
         box-sizing: content-box;
-        width: var(--col-width);
+        width: var(--stage-width);
         margin-left: 0;
         position: static;
         top: auto;
         z-index: auto;
         height: auto;
-        padding: 0 var(--inner-margin) 0 0;
+        padding: 0 calc(25vw - var(--stage-width) / 2) 0 0;
         background-color: transparent;
         box-shadow: none;
         flex: 0 0 auto;
@@ -423,6 +467,7 @@
       .didact-scroller {
         box-sizing: content-box;
         padding-top: 0;
+        padding-bottom: 22vh;
         width: var(--col-width);
         padding-left: var(--inner-margin);
         flex: 0 0 auto;
@@ -524,7 +569,7 @@
       width: max-content;
       min-width: 100%;
       font-family: var(--font-mono);
-      font-size: 16px;
+      font-size: var(--code-font-size);
       line-height: var(--line-height-code);
       tab-size: 2;
       white-space: pre;
@@ -606,14 +651,10 @@
 
     .didact-split-code {
       position: relative;
-      flex: 0 0 48%;
+      flex: 1 1 0;
       min-height: 0;
       width: 100%;
       overflow: hidden;
-    }
-
-    .didact-wave[data-split-ratio="compact-code"] .didact-split-code {
-      flex: 0 0 36%;
     }
 
     .didact-split-sep {
@@ -623,9 +664,12 @@
       margin: 2px 0;
     }
 
+    /* The diagram region hugs its own aspect ratio (--viz-ratio is set per
+       wave from the SVG viewBox) so the code stage keeps whatever is left. */
     .didact-split-viz {
       position: relative;
-      flex: 1 1 0;
+      flex: 0 0 auto;
+      height: calc(var(--stage-width) * var(--viz-ratio, 0.6) + 46px);
       min-height: 0;
       width: 100%;
       display: flex;
@@ -674,11 +718,11 @@
     }
 
     .viz-badge[data-tone="amber"] {
-      color: var(--warn-amber);
+      color: var(--accent-warm);
     }
 
     .viz-badge[data-tone="coral"] {
-      color: var(--danger-coral);
+      color: var(--accent-danger);
     }
 
     .viz-badge[data-tone="muted"] {
@@ -766,6 +810,16 @@
       .didact-wave[data-split="true"] .didact-sticker-col {
         height: 54vh;
       }
+      .didact-split-code {
+        flex: 0 0 48%;
+      }
+      .didact-wave[data-split-ratio="compact-code"] .didact-split-code {
+        flex: 0 0 36%;
+      }
+      .didact-split-viz {
+        flex: 1 1 0;
+        height: auto;
+      }
       .didact-split.split-mode-code .didact-split-code {
         flex: 1 1 100% !important;
       }
@@ -779,6 +833,7 @@
       }
       .didact-split.split-mode-viz .didact-split-viz {
         flex: 1 1 100%;
+        height: auto;
       }
     }
 
@@ -792,11 +847,13 @@
         max-height: 760px;
         min-height: 480px;
       }
+      /* Diagram-only waves hug their diagram and sit on the viewport centreline. */
       .didact-wave[data-wave-type="diagram"] .didact-sticker {
-        top: 18vh;
-        height: 64vh;
-        max-height: 460px;
-        min-height: 360px;
+        top: 50vh;
+        height: calc(var(--stage-width) * var(--viz-ratio, 0.7) + 46px);
+        max-height: 76vh;
+        min-height: 0;
+        transform: translateY(-50%);
       }
     }
 
@@ -829,9 +886,69 @@
         animation: none;
       }
     }
+
+    /* Theme toggle */
+    .theme-toggle {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 60;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      border: 1px solid var(--muted);
+      background-color: var(--light-bg);
+      color: var(--dark-text);
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--dark-text);
+    }
+
+    .theme-toggle svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    .theme-toggle .icon-sun {
+      display: none;
+    }
+
+    :root[data-theme="dark"] .theme-toggle .icon-sun {
+      display: block;
+    }
+
+    :root[data-theme="dark"] .theme-toggle .icon-moon {
+      display: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .theme-toggle .icon-sun {
+        display: block;
+      }
+      :root:not([data-theme="light"]) .theme-toggle .icon-moon {
+        display: none;
+      }
+    }
   </style>
 </head>
 <body>
+  <button type="button" id="theme-toggle" class="theme-toggle" aria-label="切换深色 / 浅色模式" title="切换深色 / 浅色模式">
+    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+    </svg>
+    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
+    </svg>
+  </button>
   <div class="didact-page">
     <aside class="didact-dark-gutter" aria-hidden="true"></aside>
     <div class="didact-light-pane">
@@ -877,7 +994,7 @@
 <p>先放下代码，用两张图看清“线程栈”与“协程对象”各自扮演什么角色：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-2" data-wave-type="diagram">
+<section class="didact-wave" style="--viz-ratio: 310 / 420" data-wave-id="wave-2" data-wave-type="diagram">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="dw-stage">
@@ -892,7 +1009,7 @@
                 <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
               </marker>
               <marker id="w2-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#ECD9AC"/>
               </marker>
               <pattern id="w2-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(223,221,217,0.09)" stroke-width="1"/>
@@ -930,9 +1047,9 @@
 
             <!-- Transient Pop / Unwind Indicator (Step 1) -->
             <g id="w2-pop-group" opacity="0">
-              <path d="M 102 175 L 102 198 C 102 208 54 208 54 190 L 54 176" fill="none" stroke="#e4b86a" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#w2-arw-amber)" class="svg-flow"/>
-              <text x="102" y="224" text-anchor="middle" fill="#e4b86a" font-size="10.5" class="t-mono">return Pending</text>
-              <text x="102" y="239" text-anchor="middle" fill="rgba(228,184,106,0.78)" font-size="10" class="t-serif">返回即弹栈清空</text>
+              <path d="M 102 175 L 102 198 C 102 208 54 208 54 190 L 54 176" fill="none" stroke="#ECD9AC" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#w2-arw-amber)" class="svg-flow"/>
+              <text x="102" y="224" text-anchor="middle" fill="#ECD9AC" font-size="10.5" class="t-mono">return Pending</text>
+              <text x="102" y="239" text-anchor="middle" fill="rgba(236,217,172,0.78)" font-size="10" class="t-serif">返回即弹栈清空</text>
             </g>
 
             <!-- Stack Pointer Tick -->
@@ -1029,7 +1146,7 @@
 <p>把 <code>page()</code> 的每一次 <code>.await</code> 看作一个<strong>暂停状态</strong>，而两次 <code>.await</code> 之间的同步代码就是<strong>状态转移</strong>。顺着这个思路，编译器为 <code>async fn</code> 生成的骨架非常直白：一个 <code>enum</code> 加一段 <code>match</code>：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-4" data-wave-type="code" data-split="true">
+<section class="didact-wave" style="--viz-ratio: 220 / 420" data-wave-id="wave-4" data-wave-type="code" data-split="true">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="didact-split" data-split-root="wave-4">
@@ -1066,7 +1183,7 @@
                   <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
                 </marker>
                 <marker id="w4-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#ECD9AC"/>
                 </marker>
                 <pattern id="w4-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(223,221,217,0.10)" stroke-width="1"/>
@@ -1105,13 +1222,13 @@
 
               <!-- Naked editorial escape annotations (no pills) -->
               <g id="w4-pend1" opacity="0">
-                <path d="M 150 66 L 150 92 L 106 92" fill="none" stroke="#e4b86a" stroke-width="1.3" marker-end="url(#w4-arw-amber)"/>
-                <text x="100" y="95.5" text-anchor="end" fill="#e4b86a" font-size="10.5" class="t-mono">return Pending</text>
+                <path d="M 150 66 L 150 92 L 106 92" fill="none" stroke="#ECD9AC" stroke-width="1.3" marker-end="url(#w4-arw-amber)"/>
+                <text x="100" y="95.5" text-anchor="end" fill="#ECD9AC" font-size="10.5" class="t-mono">return Pending</text>
               </g>
 
               <g id="w4-pend2" opacity="0">
-                <line x1="266" y1="66" x2="266" y2="83" stroke="#e4b86a" stroke-width="1.2" marker-end="url(#w4-arw-amber)"/>
-                <text x="266" y="97" text-anchor="middle" fill="#e4b86a" font-size="10" class="t-mono">Pending</text>
+                <line x1="266" y1="66" x2="266" y2="83" stroke="#ECD9AC" stroke-width="1.2" marker-end="url(#w4-arw-amber)"/>
+                <text x="266" y="97" text-anchor="middle" fill="#ECD9AC" font-size="10" class="t-mono">Pending</text>
               </g>
 
               <g id="w4-ready" opacity="0">
@@ -1151,8 +1268,8 @@
                 <text x="150" y="160" text-anchor="middle" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">user: u32</text>
                 <text x="150" y="176" text-anchor="middle" fill="rgba(223,221,217,0.58)" font-size="9.5" class="t-serif">跨挂起点存活</text>
 
-                <rect x="202" y="140" width="208" height="46" fill="#202226" stroke="#e4b86a" stroke-width="1.2"/>
-                <text x="306" y="160" text-anchor="middle" fill="#e4b86a" font-size="11" font-weight="700" class="t-mono">order_fut: FetchOrder</text>
+                <rect x="202" y="140" width="208" height="46" fill="#202226" stroke="#ECD9AC" stroke-width="1.2"/>
+                <text x="306" y="160" text-anchor="middle" fill="#ECD9AC" font-size="11" font-weight="700" class="t-mono">order_fut: FetchOrder</text>
                 <text x="306" y="176" text-anchor="middle" fill="rgba(223,221,217,0.58)" font-size="9.5" class="t-serif">复用原 user_fut 空间</text>
               </g>
 
@@ -1228,7 +1345,7 @@
 <p>现在把整条链路拼完整。理解“挂起机制”的最后一块拼图，就是看看单个 <code>.await</code> 表达式会被展开成什么样子：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-6" data-wave-type="code" data-split="true" data-split-ratio="compact-code">
+<section class="didact-wave" style="--viz-ratio: 245 / 420" data-wave-id="wave-6" data-wave-type="code" data-split="true" data-split-ratio="compact-code">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="didact-split" data-split-root="wave-6">
@@ -1262,7 +1379,7 @@
                   <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
                 </marker>
                 <marker id="w6-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#ECD9AC"/>
                 </marker>
                 <marker id="w6-arw-dim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                   <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="rgba(223,221,217,0.45)"/>
@@ -1309,16 +1426,16 @@
 
                 <!-- Branch 2: Pending -> Full Unwind Sweep (clean editorial arc) -->
                 <g id="w6-branch-pending" opacity="0.24">
-                  <path id="w6-pending-path" d="M 374 82 C 388 182 50 182 59 84" fill="none" stroke="#e4b86a" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#w6-arw-amber)" class="svg-flow"/>
-                  <rect x="92" y="156" width="244" height="18" fill="#202226"/>
-                  <text x="214" y="169" text-anchor="middle" fill="#e4b86a" font-size="11" class="t-serif">Pending：一路 return 回执行器，调用栈清零</text>
+                  <path id="w6-pending-path" d="M 374 82 C 388 182 50 182 59 84" fill="none" stroke="#ECD9AC" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#w6-arw-amber)" class="svg-flow"/>
+                  <rect x="84" y="146" width="260" height="30" fill="#202226"/>
+                  <text x="214" y="169" text-anchor="middle" fill="#ECD9AC" font-size="11" class="t-serif">Pending：一路 return 回执行器，调用栈清零</text>
                 </g>
 
                 <!-- Step 2 Naked Editorial Footnote -->
                 <g id="w6-checkpoint-pill" opacity="0">
                   <line x1="10" y1="202" x2="410" y2="202" stroke="rgba(223,221,217,0.12)" stroke-width="1"/>
                   <text x="210" y="223" text-anchor="middle" fill="rgba(223,221,217,0.72)" font-size="11" class="t-serif">
-                    <tspan fill="#e4b86a">挂起</tspan> = 此处 return Pending　·　<tspan fill="#aaf6d9">恢复</tspan> = 下次 poll 跳回此处
+                    <tspan fill="#ECD9AC">挂起</tspan> = 此处 return Pending　·　<tspan fill="#aaf6d9">恢复</tspan> = 下次 poll 跳回此处
                   </text>
                 </g>
               </g>
@@ -1340,7 +1457,7 @@
                 <line x1="216" y1="84" x2="216" y2="120" stroke="rgba(223,221,217,0.24)" stroke-width="1"/>
                 <text x="121" y="106" text-anchor="middle" fill="#aaf6d9" font-size="10" class="t-mono">tag</text>
                 <text x="181" y="106" text-anchor="middle" fill="#DFDDD9" font-size="10" class="t-mono">user</text>
-                <text x="288" y="106" text-anchor="middle" fill="#e4b86a" font-size="10" class="t-mono">max child fut</text>
+                <text x="288" y="106" text-anchor="middle" fill="#ECD9AC" font-size="10" class="t-mono">max child fut</text>
                 <text x="372" y="106" fill="#aaf6d9" font-size="11" font-weight="700" class="t-mono">24 B</text>
 
                 <!-- Row 3: handler() = 24 B (inlines page() directly!) -->
@@ -1381,7 +1498,7 @@
 <p>返回 <code>Pending</code> 只是让协程“睡下”，还得配一只“闹钟”才行。<code>Context</code> 里装着一个 <code>Waker</code>——底层 Future（如定时器、Socket）在返回 <code>Pending</code> 前，会把它<strong>克隆</strong>一份交给真正的事件源：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-7" data-wave-type="diagram">
+<section class="didact-wave" style="--viz-ratio: 320 / 420" data-wave-id="wave-7" data-wave-type="diagram">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="dw-stage">
@@ -1396,7 +1513,7 @@
                 <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
               </marker>
               <marker id="w7-arw-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e4b86a"/>
+                <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#ECD9AC"/>
               </marker>
             </defs>
 
@@ -1418,7 +1535,7 @@
               </g>
 
               <!-- Status row -->
-              <text id="w7-exec-status" x="95" y="109" text-anchor="middle" fill="#e4b86a" font-size="10.5" class="t-serif">线程休眠 · 0% CPU</text>
+              <text id="w7-exec-status" x="95" y="109" text-anchor="middle" fill="#ECD9AC" font-size="10.5" class="t-serif">线程休眠 · 0% CPU</text>
             </g>
 
             <!-- Actor 2: Future Object (Top-Right) -->
@@ -1444,8 +1561,8 @@
 
               <!-- Minimal hairline progress bar -->
               <rect x="122" y="248" width="176" height="4" fill="rgba(223,221,217,0.12)"/>
-              <rect id="w7-timer-fill" x="122" y="248" width="48" height="4" fill="#e4b86a"/>
-              <text id="w7-timer-txt" x="210" y="269" text-anchor="middle" fill="#e4b86a" font-size="10.5" class="t-serif">等待定时器到期…</text>
+              <rect id="w7-timer-fill" x="122" y="248" width="48" height="4" fill="#ECD9AC"/>
+              <text id="w7-timer-txt" x="210" y="269" text-anchor="middle" fill="#ECD9AC" font-size="10.5" class="t-serif">等待定时器到期…</text>
 
               <line x1="122" y1="278" x2="298" y2="278" stroke="rgba(223,221,217,0.10)" stroke-width="1"/>
               <text x="210" y="292" text-anchor="middle" fill="rgba(170,246,217,0.78)" font-size="9.5" class="t-mono">saved: Waker</text>
@@ -1453,8 +1570,8 @@
 
             <!-- Top Arc 1: Pending return (Step 0) -->
             <g id="w7-arc-pending">
-              <path d="M 238 62 Q 210 44 182 62" fill="none" stroke="#e4b86a" stroke-width="1.3" stroke-dasharray="3 3" marker-end="url(#w7-arw-amber)"/>
-              <text x="210" y="42" text-anchor="middle" fill="#e4b86a" font-size="9.5" class="t-mono">Pending</text>
+              <path d="M 238 62 Q 210 44 182 62" fill="none" stroke="#ECD9AC" stroke-width="1.3" stroke-dasharray="3 3" marker-end="url(#w7-arw-amber)"/>
+              <text x="210" y="42" text-anchor="middle" fill="#ECD9AC" font-size="9.5" class="t-mono">Pending</text>
             </g>
 
             <!-- Top Arc 2: Re-poll same coroutine (Step 1) -->
@@ -1492,7 +1609,7 @@
 <p>当状态机把跨 <code>.await</code> 存活的局部变量收进结构体后，一个新的难题随之浮现：<strong>自引用（Self-Reference）</strong>。我们拆开内存布局，看看为什么协程一旦开始被 <code>poll</code> 就不能再 <code>move</code>：</p>
 </section>
 
-<section class="didact-wave" data-wave-id="wave-pin" data-wave-type="code" data-split="true" data-split-ratio="compact-code">
+<section class="didact-wave" style="--viz-ratio: 242 / 420" data-wave-id="wave-pin" data-wave-type="code" data-split="true" data-split-ratio="compact-code">
   <div class="didact-sticker-col">
     <div class="didact-sticker">
       <div class="didact-split" data-split-root="wave-pin">
@@ -1526,13 +1643,13 @@
                   <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#aaf6d9"/>
                 </marker>
                 <marker id="wpin-arw-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#e6786e"/>
+                  <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="#EE9C96"/>
                 </marker>
                 <marker id="wpin-arw-dim" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                   <path d="M0,0.6 L5.5,3 L0,5.4 z" fill="rgba(223,221,217,0.45)"/>
                 </marker>
                 <pattern id="wpin-hatch-coral" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                  <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(230,120,110,0.20)" stroke-width="1"/>
+                  <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(238,156,150,0.20)" stroke-width="1"/>
                 </pattern>
                 <pattern id="wpin-hatch-dim" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <line x1="0" y1="0" x2="0" y2="7" stroke="rgba(223,221,217,0.07)" stroke-width="1"/>
@@ -1548,10 +1665,10 @@
 
               <!-- Slot 0x1000 Freed Ghost (delicate vermilion crosshatch) -->
               <g id="wpin-old-ghost" opacity="0.12">
-                <rect x="32" y="50" width="152" height="114" rx="2" fill="url(#wpin-hatch-coral)" stroke="rgba(230,120,110,0.52)" stroke-width="1.1" stroke-dasharray="4 3"/>
+                <rect x="32" y="50" width="152" height="114" rx="2" fill="url(#wpin-hatch-coral)" stroke="rgba(238,156,150,0.52)" stroke-width="1.1" stroke-dasharray="4 3"/>
                 <rect x="52" y="88" width="112" height="36" fill="#202226"/>
-                <text x="108" y="104" text-anchor="middle" fill="#e6786e" font-size="11" class="t-serif">已失效内存</text>
-                <text x="108" y="119" text-anchor="middle" fill="rgba(230,120,110,0.68)" font-size="9.5" class="t-mono">0x1000 (moved)</text>
+                <text x="108" y="104" text-anchor="middle" fill="#EE9C96" font-size="11" class="t-serif">已失效内存</text>
+                <text x="108" y="119" text-anchor="middle" fill="rgba(238,156,150,0.68)" font-size="9.5" class="t-mono">0x1000 (moved)</text>
               </g>
 
               <!-- Slot 0x2000 Empty Destination -->
@@ -1568,10 +1685,10 @@
 
               <!-- Blocked Move Barrier (Step 2: Pin) -->
               <g id="wpin-block-group" opacity="0">
-                <line x1="190" y1="106" x2="217" y2="106" stroke="rgba(230,120,110,0.58)" stroke-width="1.2" stroke-dasharray="3 3"/>
-                <line x1="221" y1="88" x2="221" y2="124" stroke="#e6786e" stroke-width="1.8"/>
-                <text x="221" y="140" text-anchor="middle" fill="#e6786e" font-size="10" class="t-serif">禁止搬家</text>
-                <text x="221" y="153" text-anchor="middle" fill="rgba(230,120,110,0.68)" font-size="8.5" class="t-mono">!Unpin</text>
+                <line x1="190" y1="106" x2="217" y2="106" stroke="rgba(238,156,150,0.58)" stroke-width="1.2" stroke-dasharray="3 3"/>
+                <line x1="221" y1="88" x2="221" y2="124" stroke="#EE9C96" stroke-width="1.8"/>
+                <text x="221" y="140" text-anchor="middle" fill="#EE9C96" font-size="10" class="t-serif">禁止搬家</text>
+                <text x="221" y="153" text-anchor="middle" fill="rgba(238,156,150,0.68)" font-size="8.5" class="t-mono">!Unpin</text>
               </g>
 
               <!-- Movable Tabular Coroutine Struct (rx=2, crisp hairlines) -->
@@ -1609,7 +1726,7 @@
               <!-- Dangling Editorial Caption (Step 1, naked serif text, no box/emoji) -->
               <g id="wpin-danger-pill" opacity="0">
                 <g class="svg-pulse">
-                  <text x="212" y="220" text-anchor="middle" fill="#e6786e" font-size="11.5" font-weight="700" class="t-serif">悬垂指针：moved.ptr 仍指回已失效的 <tspan class="t-mono">0x1000</tspan></text>
+                  <text x="212" y="220" text-anchor="middle" fill="#EE9C96" font-size="11.5" font-weight="700" class="t-serif">悬垂指针：moved.ptr 仍指回已失效的 <tspan class="t-mono">0x1000</tspan></text>
                 </g>
               </g>
 
@@ -1772,29 +1889,43 @@
       const measureCanvas = document.createElement("canvas");
       const measureCtx = measureCanvas.getContext("2d");
 
-      function measureStepWidth(step, stageEl) {
-        if (!measureCtx) return 320;
+      // One scale for the whole page. Per-step scaling made the code font
+      // visibly grow and shrink while scrolling, so the widest line across
+      // every wave decides a single shared scale instead.
+      const CODE = { rawMax: 0, scale: 1, stageW: 420 };
+      const waveMeasurers = [];
+
+      function measureWaveSteps(steps, stageEl) {
+        if (!measureCtx) return 0;
         const computed = window.getComputedStyle(stageEl);
         const fontFamily = computed.getPropertyValue("--font-mono") || "monospace";
-        measureCtx.font = "16px " + fontFamily.trim();
-        let maxW = 0;
-        for (let i = 0; i < step.rawLines.length; i++) {
-          const expanded = step.rawLines[i].replace(/\t/g, "  ");
-          const w = measureCtx.measureText(expanded).width;
-          if (w > maxW) maxW = w;
+        const fontSize = computed.getPropertyValue("--code-font-size").trim() || "16px";
+        measureCtx.font = fontSize + " " + fontFamily.trim();
+        let localMax = 0;
+        for (let i = 0; i < steps.length; i++) {
+          const lines = steps[i].rawLines;
+          for (let k = 0; k < lines.length; k++) {
+            const w = measureCtx.measureText(lines[k].replace(/\t/g, "  ")).width;
+            if (w > localMax) localMax = w;
+          }
         }
-        return maxW;
+        return localMax;
+      }
+
+      function measureEverything() {
+        CODE.rawMax = 0;
+        for (let i = 0; i < waveMeasurers.length; i++) {
+          const m = waveMeasurers[i]();
+          if (m > CODE.rawMax) CODE.rawMax = m;
+        }
+        CODE.scale = clamp(Math.max(120, CODE.stageW - 8) / (CODE.rawMax + 12), 0.58, 1);
       }
 
       function computeFraming(step, stageW, stageH, hasTitle) {
         const topPad = hasTitle ? 34 : 18;
         const bottomPad = 18;
         const availH = Math.max(80, stageH - topPad - bottomPad);
-        const availW = Math.max(120, stageW - 8);
-
-        const rawW = step._measuredW || 240;
-        let scale = Math.min(1, availW / (rawW + 12));
-        scale = Math.max(0.58, scale);
+        const scale = CODE.scale;
 
         const totalLines = Math.max(1, step.rawLines.length);
         const totalH = totalLines * LINE_H * scale;
@@ -1804,8 +1935,9 @@
 
         let panY;
         if (totalH <= availH) {
-          // Entire snippet fits cleanly — center it vertically
-          panY = topPad + (availH - totalH) / 2;
+          // Entire snippet fits cleanly — centre it, but keep it near its filename
+          // label when there is one so the two read as a single unit.
+          panY = topPad + (availH - totalH) * (hasTitle ? 0.32 : 0.5);
         } else if (focusH > availH) {
           // Focused block is taller than viewport — align top of focused range cleanly
           panY = topPad - bounds.min * LINE_H * scale + 6;
@@ -1821,6 +1953,20 @@
       }
 
       // --- Continuous Scroll-Driven SVG Visualization Engine ---
+      // Palette is read from the stylesheet so the diagrams can never drift
+      // away from the CSS theme.
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      function cssVar(name, fallback) {
+        return (rootStyle.getPropertyValue(name) || "").trim() || fallback;
+      }
+      const TONE = {
+        bg: cssVar("--dark-bg", "#202226"),
+        text: cssVar("--light-text", "#DFDDD9"),
+        accent: cssVar("--code-accent", "#aaf6d9"),
+        warm: cssVar("--accent-warm", "#ECD9AC"),
+        danger: cssVar("--accent-danger", "#EE9C96"),
+      };
+
       function parseHex(hex) {
         const clean = hex.replace("#", "");
         return [
@@ -1880,28 +2026,28 @@
         if (!rect || !txt) return;
         if (mode === "mint") {
           gEl.setAttribute("opacity", "1");
-          rect.setAttribute("fill", "#202226");
-          rect.setAttribute("stroke", "#aaf6d9");
+          rect.setAttribute("fill", TONE.bg);
+          rect.setAttribute("stroke", TONE.accent);
           rect.setAttribute("stroke-width", "1.6");
-          txt.setAttribute("fill", "#aaf6d9");
+          txt.setAttribute("fill", TONE.accent);
         } else if (mode === "amber") {
           gEl.setAttribute("opacity", "1");
-          rect.setAttribute("fill", "#202226");
-          rect.setAttribute("stroke", "#e4b86a");
+          rect.setAttribute("fill", TONE.bg);
+          rect.setAttribute("stroke", TONE.warm);
           rect.setAttribute("stroke-width", "1.6");
-          txt.setAttribute("fill", "#e4b86a");
+          txt.setAttribute("fill", TONE.warm);
         } else if (mode === "soft-mint") {
           gEl.setAttribute("opacity", "0.78");
-          rect.setAttribute("fill", "#202226");
+          rect.setAttribute("fill", TONE.bg);
           rect.setAttribute("stroke", "rgba(223,221,217,0.42)");
           rect.setAttribute("stroke-width", "1.2");
-          txt.setAttribute("fill", "#DFDDD9");
+          txt.setAttribute("fill", TONE.text);
         } else {
           gEl.setAttribute("opacity", "0.28");
-          rect.setAttribute("fill", "#202226");
+          rect.setAttribute("fill", TONE.bg);
           rect.setAttribute("stroke", "rgba(223,221,217,0.34)");
           rect.setAttribute("stroke-width", "1.1");
-          txt.setAttribute("fill", "#DFDDD9");
+          txt.setAttribute("fill", TONE.text);
         }
       }
 
@@ -1909,12 +2055,12 @@
         if (!lineEl) return;
         if (mode === "mint") {
           lineEl.setAttribute("opacity", "1");
-          lineEl.setAttribute("stroke", "#aaf6d9");
+          lineEl.setAttribute("stroke", TONE.accent);
           lineEl.setAttribute("stroke-width", "1.5");
           lineEl.setAttribute("marker-end", "url(#w4-arw-mint)");
         } else if (mode === "amber") {
           lineEl.setAttribute("opacity", "1");
-          lineEl.setAttribute("stroke", "#e4b86a");
+          lineEl.setAttribute("stroke", TONE.warm);
           lineEl.setAttribute("stroke-width", "1.5");
           lineEl.setAttribute("marker-end", "url(#w4-arw-amber)");
         } else {
@@ -1964,7 +2110,7 @@
               popG.setAttribute("transform", "translate(0, " + popY.toFixed(1) + ")");
             }
             if (objBorder) {
-              objBorder.setAttribute("stroke", mixHex("#aaf6d9", "#DFDDD9", pollOp * 0.45));
+              objBorder.setAttribute("stroke", mixHex(TONE.accent, TONE.text, pollOp * 0.45));
             }
             if (p >= 0.5) {
               setBadge(badge, "polling · 短暂压栈", "mint");
@@ -2034,9 +2180,9 @@
 
             const amberT = phaseProgress(p, 2.3, 2.85) * (1 - phaseProgress(p, 3.3, 3.85));
             if (payUserRect) {
-              payUserRect.setAttribute("stroke", mixHex("#aaf6d9", "#e4b86a", amberT));
+              payUserRect.setAttribute("stroke", mixHex(TONE.accent, TONE.warm, amberT));
             }
-            if (payUserTitle) payUserTitle.setAttribute("fill", mixHex("#aaf6d9", "#e4b86a", amberT));
+            if (payUserTitle) payUserTitle.setAttribute("fill", mixHex(TONE.accent, TONE.warm, amberT));
             setText(
               payUserSub,
               amberT > 0.5 ? "挂起：user_fut 冻结保留在结构体中" : "子协程直接内联在当前变体中"
@@ -2112,12 +2258,12 @@
 
             if (tagBox && tagVal) {
               const tagAmber = step === 3;
-              tagBox.setAttribute("stroke", tagAmber ? "#e4b86a" : "#aaf6d9");
+              tagBox.setAttribute("stroke", tagAmber ? TONE.warm : TONE.accent);
               tagBox.setAttribute(
                 "fill",
-                tagAmber ? "rgba(228,184,106,0.05)" : "rgba(170,246,217,0.04)"
+                tagAmber ? "rgba(236,217,172,0.05)" : "rgba(170,246,217,0.04)"
               );
-              tagVal.setAttribute("fill", tagAmber ? "#e4b86a" : "#aaf6d9");
+              tagVal.setAttribute("fill", tagAmber ? TONE.warm : TONE.accent);
             }
           };
         },
@@ -2150,7 +2296,7 @@
             if (pendG) pendG.setAttribute("opacity", lerp(0.22, 1, expandT).toFixed(3));
             if (checkG) checkG.setAttribute("opacity", focusReturnT.toFixed(3));
 
-            const frameStroke = mixHex("#aaf6d9", "#e4b86a", expandT * 0.72);
+            const frameStroke = mixHex(TONE.accent, TONE.warm, expandT * 0.72);
             if (fPageRect) fPageRect.setAttribute("stroke", frameStroke);
             if (fChildRect) fChildRect.setAttribute("stroke", frameStroke);
 
@@ -2194,10 +2340,10 @@
 
             if (timerFill) {
               timerFill.setAttribute("width", lerp(48, 176, t).toFixed(1));
-              timerFill.setAttribute("fill", mixHex("#e4b86a", "#aaf6d9", phaseProgress(p, 0.30, 0.82)));
+              timerFill.setAttribute("fill", mixHex(TONE.warm, TONE.accent, phaseProgress(p, 0.30, 0.82)));
             }
             if (timerBox) {
-              timerBox.setAttribute("stroke", mixHex("#DFDDD9", "#aaf6d9", wakeT));
+              timerBox.setAttribute("stroke", mixHex(TONE.text, TONE.accent, wakeT));
             }
 
             const sleepDim = lerp(1, 0.24, phaseProgress(p, 0.08, 0.65));
@@ -2213,7 +2359,7 @@
             const execBright = lerp(0.45, 1, phaseProgress(p, 0.34, 0.82));
             if (execG) execG.setAttribute("opacity", execBright.toFixed(3));
             if (execBox) {
-              execBox.setAttribute("stroke", mixHex("#DFDDD9", "#aaf6d9", phaseProgress(p, 0.42, 0.86)));
+              execBox.setAttribute("stroke", mixHex(TONE.text, TONE.accent, phaseProgress(p, 0.42, 0.86)));
             }
             if (qEmpty) qEmpty.setAttribute("opacity", (1 - phaseProgress(p, 0.42, 0.72)).toFixed(3));
             if (qReady) qReady.setAttribute("opacity", phaseProgress(p, 0.48, 0.84).toFixed(3));
@@ -2222,14 +2368,14 @@
               setBadge(badge, "woken · re-poll", "mint");
               setText(execStatus, "已唤醒 · 重新 poll 协程");
               setText(timerTxt, "定时器到期，调用 waker.wake()");
-              if (timerTxt) timerTxt.setAttribute("fill", "#aaf6d9");
-              if (execStatus) execStatus.setAttribute("fill", "#aaf6d9");
+              if (timerTxt) timerTxt.setAttribute("fill", TONE.accent);
+              if (execStatus) execStatus.setAttribute("fill", TONE.accent);
             } else {
               setBadge(badge, "parked · 等待事件", "amber");
               setText(execStatus, "线程休眠 · 0% CPU");
               setText(timerTxt, "等待定时器到期…");
-              if (timerTxt) timerTxt.setAttribute("fill", "#e4b86a");
-              if (execStatus) execStatus.setAttribute("fill", "#e4b86a");
+              if (timerTxt) timerTxt.setAttribute("fill", TONE.warm);
+              if (execStatus) execStatus.setAttribute("fill", TONE.warm);
             }
           };
         },
@@ -2259,7 +2405,7 @@
               structG.setAttribute("transform", "translate(" + dx.toFixed(1) + ", 0)");
             }
 
-            const col = mixHex("#aaf6d9", "#e6786e", danger);
+            const col = mixHex(TONE.accent, TONE.danger, danger);
             if (structBox) structBox.setAttribute("stroke", col);
             if (ptrVal) ptrVal.setAttribute("fill", col);
             if (ptrDot) ptrDot.setAttribute("fill", col);
@@ -2371,11 +2517,11 @@
           const rect = stageEl.getBoundingClientRect();
           stageW = rect.width || 420;
           stageH = rect.height || 400;
-          for (let i = 0; i < steps.length; i++) {
-            steps[i]._measuredW = measureStepWidth(steps[i], stageEl);
-          }
+          CODE.stageW = stageW;
+          return measureWaveSteps(steps, stageEl);
         }
 
+        waveMeasurers.push(measureAll);
         measureAll();
 
         // Copy current active step code
@@ -2559,10 +2705,10 @@
                 }
               }
             } else if (node.type === "exit") {
-              // Staggered slide-out in [0, 0.28], height collapse in [0.25, 0.75]
-              const stagger = exitCount > 1 ? (node.order / (exitCount - 1)) * 0.08 : 0;
-              const slideP = phaseProgress(t, stagger, 0.22 + stagger);
-              const collapseP = phaseProgress(t, 0.25, 0.75);
+              // Slide out in [0.02, 0.44], height collapse in [0.24, 0.72]
+              const stagger = exitCount > 1 ? (node.order / (exitCount - 1)) * 0.06 : 0;
+              const slideP = phaseProgress(t, 0.02 + stagger, 0.44 + stagger);
+              const collapseP = phaseProgress(t, 0.24, 0.72);
               const h = LINE_H * (1 - collapseP);
               const op = node.opA * (1 - slideP);
               const tx = -SLIDE_X * slideP;
@@ -2570,12 +2716,17 @@
               wrap.style.opacity = op.toFixed(3);
               wrap.style.transform = "translate3d(" + tx.toFixed(1) + "px, 0, 0)";
             } else if (node.type === "enter") {
-              // Height expand in [0.25, 0.75], staggered slide-in in [0.70, 1.00]
-              const stagger = enterCount > 1 ? (node.order / (enterCount - 1)) * 0.08 : 0;
-              const expandP = phaseProgress(t, 0.25, 0.75);
-              const slideP = phaseProgress(t, 0.70 + stagger, 0.92 + stagger);
+              // Height expands in [0.24, 0.72] while the line fades in from
+              // [0.28, 0.66] and finishes sliding in by 0.92. Fading in ahead of
+              // the slide means incoming lines are already legible while the
+              // outgoing ones are still leaving, so a step that rewrites the
+              // whole snippet never blanks the stage mid-transition.
+              const stagger = enterCount > 1 ? (node.order / (enterCount - 1)) * 0.06 : 0;
+              const expandP = phaseProgress(t, 0.24, 0.72);
+              const fadeP = phaseProgress(t, 0.28 + stagger, 0.66 + stagger);
+              const slideP = phaseProgress(t, 0.28 + stagger, 0.86 + stagger);
               const h = LINE_H * expandP;
-              const op = node.opB * slideP;
+              const op = node.opB * fadeP;
               const tx = SLIDE_X * (1 - slideP);
               wrap.style.height = h.toFixed(2) + "px";
               wrap.style.opacity = op.toFixed(3);
@@ -2608,7 +2759,7 @@
         };
 
         initSplitMobileTabs(waveEl, function () {
-          measureAll();
+          measureEverything();
           render(state.current, state.target);
         });
 
@@ -2753,6 +2904,10 @@
 
       if (controllers.length === 0) return;
 
+      // Every wave is measured before anything is drawn, so the shared code
+      // scale is final on the very first frame.
+      measureEverything();
+
       let rafId = null;
       let lastTime = 0;
 
@@ -2811,18 +2966,14 @@
 
       window.addEventListener("scroll", scheduleTick, { passive: true });
       window.addEventListener("resize", function () {
-        for (let i = 0; i < controllers.length; i++) {
-          controllers[i].measure();
-        }
+        measureEverything();
         scheduleTick();
       });
 
       // Re-measure once webfonts finish loading
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(function () {
-          for (let i = 0; i < controllers.length; i++) {
-            controllers[i].measure();
-          }
+          measureEverything();
           scheduleTick();
         });
       }
@@ -2861,6 +3012,38 @@
 
       // Initial render at current scroll position
       scheduleTick();
+    })();
+
+    // Theme toggle. The initial choice comes from the OS unless the reader has
+    // picked one; the pick is remembered for the next visit.
+    (function () {
+      "use strict";
+      var root = document.documentElement;
+      var btn = document.getElementById("theme-toggle");
+      if (!btn) return;
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+
+      function isDark() {
+        var t = root.getAttribute("data-theme");
+        if (t === "dark" || t === "light") return t === "dark";
+        return mq.matches;
+      }
+
+      function sync() {
+        btn.setAttribute("aria-pressed", isDark() ? "true" : "false");
+      }
+
+      btn.addEventListener("click", function () {
+        var next = isDark() ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("didact-theme", next);
+        } catch (e) {}
+        sync();
+      });
+
+      if (mq.addEventListener) mq.addEventListener("change", sync);
+      sync();
     })();
   </script>
 </body>
